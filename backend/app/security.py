@@ -91,16 +91,27 @@ async def optional_user(request: Request) -> dict | None:
     return user
 
 
-async def current_user(user: dict | None = Depends(optional_user)) -> dict:
+async def current_user(request: Request, user: dict | None = Depends(optional_user)) -> dict:
     if not user:
         raise HTTPException(401, "Please log in")
+    from .backoffice import guard_write   # v2.5: a coach looking at a client's hub can change their setup only
+    await guard_write(user, request)
     return user
 
 
 async def require_admin(user: dict = Depends(current_user)) -> dict:
-    # ADMIN_PHONES is checked on every request, so removing a number revokes access at once
-    if user.get("role") != "admin" or user.get("phone") not in settings.admin_phones:
+    # ADMIN_PHONES (and SUPERADMIN_PHONES) are checked on every request, so removing a number revokes access at once
+    from .backoffice import is_admin_phone
+    if user.get("role") != "admin" or not is_admin_phone(user.get("phone", "")):
         raise HTTPException(403, "Admins only")
+    return user
+
+
+async def require_superadmin(user: dict = Depends(require_admin)) -> dict:
+    """v2.5: prices, plans, payments and free access: the product's owners only."""
+    from .backoffice import is_superadmin_phone
+    if not is_superadmin_phone(user.get("phone", "")):
+        raise HTTPException(403, "Only a super admin can change this.")
     return user
 
 

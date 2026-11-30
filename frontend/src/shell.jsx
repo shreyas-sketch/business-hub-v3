@@ -45,7 +45,13 @@ const ADMIN_ITEMS = [
 /** Every page this person can see, flat: [{label, path, group, what, locked, tier_name}]. Admin pages first for admins. */
 export function allPages(me) {
   const admin = me.user.role === "admin" ? ADMIN_ITEMS.map(([label, path, what]) => ({ key: `a-${path}`, label, path, what, group: "Admin" })) : [];
-  return [...admin, ...(me.menu || []).flatMap(({ group, items }) => items.map((it) => ({ ...it, group })))];
+  // v2.5: coaches, the template library, owners' hubs and the owner's own Industry templates page
+  if (me.user.role === "coach") return [{ key: "c-clients", label: "My clients", path: "/coach", what: "The owners given to you", group: "Coach" }];
+  const staff = me.user.role === "admin" ? [["Owners' hubs", "/coach", "Open any owner's hub"], ["Coaches", "/admin/coaches", "Add coaches and give them clients"],
+    ["Industry templates", "/admin/templates", "The template library, go-aheads and changes"]].map(([label, path, what]) => ({ key: `a-${path}`, label, path, what, group: "Coaches & templates" })) : [];
+  const ready = me.user.role !== "admin" && (me.viewing || ["owner", "manager"].includes(me.workspace?.role))
+    ? [{ key: "templates", label: "Industry templates", path: "/templates", what: "Ready-made content for your industry", group: "Ready-made" }] : [];
+  return [...staff, ...admin, ...ready, ...(me.menu || []).flatMap(({ group, items }) => items.map((it) => ({ ...it, group })))];
 }
 
 /** The page the address belongs to: an exact path first, then the longest one it sits under ("/inquiries/new" → Inquiries). */

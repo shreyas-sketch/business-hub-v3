@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from .. import plans
 from ..config import settings
 from ..db import db, now, public
-from ..security import require_admin
+from ..security import require_admin, require_superadmin
 from ..services import notify, track
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)])
@@ -143,7 +143,7 @@ class UserPatch(BaseModel):
 
 
 @router.patch("/users/{user_id}")
-async def patch_user(user_id: str, body: UserPatch, admin: dict = Depends(require_admin)):
+async def patch_user(user_id: str, body: UserPatch, admin: dict = Depends(require_superadmin)):   # plan, free AI runs, pausing: super admin
     user = await db().users.find_one({"_id": user_id})
     if not user:
         raise HTTPException(404, "Owner not found")

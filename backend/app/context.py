@@ -5,7 +5,7 @@ and plan features always come from the owner.
 """
 from dataclasses import dataclass
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 
 from . import plans
 from .db import db
@@ -19,6 +19,7 @@ class Ctx:
     user: dict      # the person making the request
     owner: dict     # the business owner whose hub this is (the same person for owners)
     role: str       # owner | manager | staff
+    viewer: str | None = None   # v2.5: "coach" | "admin" | "superadmin" when they are looking at a client's hub
 
     @property
     def ws(self) -> str:
@@ -53,7 +54,11 @@ def locked_detail(feature: str) -> dict:
             "message": f"{label} is part of {tier['name']}."}
 
 
-async def get_ctx(user: dict = Depends(current_user)) -> Ctx:
+async def get_ctx(request: Request, user: dict = Depends(current_user)) -> Ctx:
+    from .backoffice import view_target
+    target = await view_target(user, request)
+    if target:      # v2.5: a coach or admin looking at a client's hub (changes are limited by staff.guard_write)
+        return Ctx(user, target[0], "owner", viewer=target[1])
     if user.get("team_of"):
         owner = await db().users.find_one({"_id": user["team_of"]})
         if not owner or owner.get("disabled") or not plans.has(owner, "team_logins"):

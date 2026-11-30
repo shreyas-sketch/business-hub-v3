@@ -91,6 +91,8 @@ async def _view(p: dict, owner: dict) -> dict:
             "skill": {k: v for k, v in sk.items() if k != "built_at"} | {"built_at": _iso(sk.get("built_at"))} if sk else None,
             "sops": sops, "in_brain": bool(p.get("brain_doc_id")), "can_add_to_agent": plans.has(owner, "ai_staff") and plans.has(owner, "company_brain"),
             "costs": COSTS, "tokens_left": (await runs_status(owner))["left"],
+            # v2.5: the industry template's starter questions (Industry templates → Key-person knowledge), free to use
+            "industry_questions": ((await db().businesses.find_one({"owner_id": p["ws"]}, {"keyperson_starter": 1})) or {}).get("keyperson_starter") or [],
             "note": NOTE.format(business="The business")}
 
 

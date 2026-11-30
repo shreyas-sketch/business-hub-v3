@@ -272,7 +272,8 @@ async def direct_invoice(body: DirectIn, ctx: Ctx = Depends(feature("quotations"
     mode = body.gst_mode or gst_mode_for(tax, cust.get("state", ""), cust.get("gstin", ""))
     if cust.get("state"):
         cust["state"] = canonical_state(cust["state"]) or cust["state"]
-    items = [i.model_dump() for i in body.items]
+    from .templates import check_lines
+    items = await check_lines(ctx.ws, [i.model_dump() for i in body.items], mode)
     tot = even_split(totals(items, mode), mode)
     due_date = body.due_date or (today() + timedelta(days=body.due_in_days)).isoformat()
     extra = {"source": "direct", "notes": body.notes.strip(), "lead_id": body.lead_id}

@@ -148,7 +148,7 @@ def compose(q: dict, business: dict, s: dict | None, accent: str = "#2F5BEA", *,
         tax = round(taxable * gst / 100, 2)
         sub = f"{qty:g} {it.get('unit') or 'nos'} × {inr(rate)}" if qty != 1 else ""
         lines.append({"name": it.get("name", ""), "description": (it.get("description") or "").strip(), "qty_line": sub,
-                      "sac": (it.get("sac") or "").strip(), "taxable": taxable, "gst_rate": gst, "gst": tax, "amount": round(taxable + tax, 2)})
+                      "sac": (it.get("sac") or it.get("hsn") or "").strip(), "taxable": taxable, "gst_rate": gst, "gst": tax, "amount": round(taxable + tax, 2)})
     one_rate = next(iter(rates)) if len(rates) == 1 else None
     gst_head = "" if mode == "none" else (f"GST {one_rate:g}%" if one_rate is not None else "GST")
 

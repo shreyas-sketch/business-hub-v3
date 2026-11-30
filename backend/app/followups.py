@@ -58,13 +58,15 @@ def customer_key(due: dict) -> str:
 def message(stage: str, n: int, due: dict, business: dict) -> dict:
     """The fixed wording of each stage. n = which overdue reminder (1–4); the last one asks for a date."""
     name = greeting_name(due.get("customer", "")) or ""
-    hello = f"Hello {name}," if name else "Hello,"
+    word = {"dear": "Dear", "namaste": "Namaste"}.get(business.get("reminder_greeting") or "", "Hello")   # v2.5: the industry's tone
+    hello = f"{word} {name}," if name else ("Dear Sir/Madam," if word == "Dear" else f"{word},")
     biz = business.get("name") or "us"
     amount, day = inr(due.get("amount", 0)), pretty(due.get("due_date", ""))
     inv = f" for invoice {due['invoice_no']}" if due.get("invoice_no") else ""
     how = (business.get("payment_note") or "").strip().rstrip(".")
     pay = f"\n\nHow to pay: {how}." if how else ""
-    sign = f"\n\nThank you,\n{biz}"
+    closing = re.sub(r"\s+", " ", str(business.get("reminder_closing") or "")).strip()[:200]
+    sign = (f"\n\n{closing}" if closing else "") + f"\n\nThank you,\n{biz}"
     last = int(settings_max())
     if stage == "pending":
         subject = f"Payment of {amount}{inv} is due on {day}"

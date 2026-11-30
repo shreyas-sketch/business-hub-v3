@@ -16,6 +16,8 @@ from .routers import (admin, admin_config, agents, auth, bankreader, billing, br
                       expenses, gstsetaside, moneyinsights, office, onboard, program, public, recordings, rhythm, social, sopset, team, tools, workforce)
 from .routers import audit, brochures, crm, employz as employz_router, expenseai, inputs, keyperson, multiplier, onboarding as onboarding_admin, socialmedia, tenders
 from .routers import aiteam, callcoach, dealfill, leadbrief, prospects
+from .routers import coach as coach_router, templates as templates_router
+from . import backoffice, templates_engine
 from . import growth_core
 from .sites import rewrite_to_site, slug_from_host
 from .security import optional_user
@@ -26,6 +28,8 @@ FEATURE_ROUTERS = (kits, membership, team, billing, agents, money, office, recor
 V23_ROUTERS = (audit, crm, keyperson, brochures, socialmedia, multiplier, expenseai, inputs, onboarding_admin, employz_router, tenders)
 # v2.4: the growth features (same shape as V23_ROUTERS)
 V24_ROUTERS = (prospects, leadbrief, dealfill, callcoach, aiteam)
+# v2.5: industry templates, coaches and super admin (included before the others: /api/quotes/saved-items must win over /api/quotes/{id})
+V25_ROUTERS = (templates_router, coach_router)
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -36,7 +40,7 @@ async def lifespan(_: FastAPI):
     connect()
     await ensure_indexes()
     # every module's indexes at once (one after another took several seconds on a fresh database)
-    await asyncio.gather(*(module.ensure_indexes() for module in (*FEATURE_ROUTERS, *V23_ROUTERS, *V24_ROUTERS, growth_core, files_store, mailer,
+    await asyncio.gather(*(module.ensure_indexes() for module in (*FEATURE_ROUTERS, *V23_ROUTERS, *V24_ROUTERS, growth_core, backoffice, templates_engine, files_store, mailer,
                                                                   employz_import, razorpay_invoices)
                            if hasattr(module, "ensure_indexes")))
     await plans.load(force=True)
@@ -99,6 +103,8 @@ app.include_router(auth.router)
 app.include_router(hub.router)
 app.include_router(admin.router)
 app.include_router(public.router)
+for _module in V25_ROUTERS:
+    app.include_router(_module.router)
 for _module in FEATURE_ROUTERS:
     app.include_router(_module.router)
 app.include_router(day1.admin)

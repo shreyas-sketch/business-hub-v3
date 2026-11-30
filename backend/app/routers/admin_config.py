@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from .. import plans
 from ..db import db, now, public
-from ..security import require_admin
+from ..security import require_admin, require_superadmin
 from ..services import new_id, notify, track
 
 router = APIRouter(prefix="/api/admin/config", dependencies=[Depends(require_admin)])
@@ -117,7 +117,7 @@ async def overview():
 
 # ───────────────────────── features ─────────────────────────
 @router.patch("/features/{key}")
-async def patch_feature(key: str, body: FeaturePatch, admin: dict = Depends(require_admin)):
+async def patch_feature(key: str, body: FeaturePatch, admin: dict = Depends(require_superadmin)):
     if key not in plans.META:
         raise HTTPException(404, "No such feature")
     patch = body.model_dump(exclude_none=True)
@@ -140,7 +140,7 @@ async def patch_feature(key: str, body: FeaturePatch, admin: dict = Depends(requ
 
 
 @router.post("/features/{key}/reset")
-async def reset_feature(key: str, admin: dict = Depends(require_admin)):
+async def reset_feature(key: str, admin: dict = Depends(require_superadmin)):
     if key not in plans.META:
         raise HTTPException(404, "No such feature")
     feats = await _overrides("features")
@@ -163,7 +163,7 @@ async def guide_membership_state():
 
 
 @router.post("/presets/guide-membership")
-async def apply_guide_membership(admin: dict = Depends(require_admin)):
+async def apply_guide_membership(admin: dict = Depends(require_superadmin)):
     """Moves the guide's five higher-plan features into Membership. Features already in Membership or lower are left alone."""
     feats = await _overrides("features")
     moved = []
@@ -200,7 +200,7 @@ async def v23_state():
 
 
 @router.post("/presets/v23")
-async def apply_v23(admin: dict = Depends(require_admin)):
+async def apply_v23(admin: dict = Depends(require_superadmin)):
     """The OwnerDesk v2.3 setup: the engine menu, the hidden features, Membership at ₹1,999 / ₹19,999. Safe to run again."""
     from .. import v23
     out = await v23.apply(admin["_id"], admin.get("phone", ""))
@@ -215,7 +215,7 @@ async def v24_state():
 
 
 @router.post("/presets/v24")
-async def apply_v24(admin: dict = Depends(require_admin)):
+async def apply_v24(admin: dict = Depends(require_superadmin)):
     """The OwnerDesk v2.4 setup: the growth features (Find new customers, Call coach, AI team and the ones behind other pages).
     Only touches its own features. Safe to run again."""
     from .. import v24
@@ -243,7 +243,7 @@ async def ui_settings():
 
 
 @router.patch("/ui")
-async def patch_ui(body: UiPatch, admin: dict = Depends(require_admin)):
+async def patch_ui(body: UiPatch, admin: dict = Depends(require_superadmin)):
     patch = body.model_dump(exclude_none=True)
     if patch:
         before = {k: plans.UI.get(k) for k in patch}
@@ -259,7 +259,7 @@ async def membership_v22_state():
 
 
 @router.post("/presets/membership-v22")
-async def apply_membership_v22(admin: dict = Depends(require_admin)):
+async def apply_membership_v22(admin: dict = Depends(require_superadmin)):
     """Moves every v2.2 Membership feature that sits in a higher plan into Membership. Ones already there are left alone."""
     feats = await _overrides("features")
     moved = []
@@ -290,7 +290,7 @@ async def event_extras_state():
 
 
 @router.post("/presets/event-extras")
-async def apply_event_extras(admin: dict = Depends(require_admin)):
+async def apply_event_extras(admin: dict = Depends(require_superadmin)):
     """Moves the event extras into Membership. Ones already in Membership or below are left alone."""
     feats = await _overrides("features")
     moved = []
@@ -309,7 +309,7 @@ async def apply_event_extras(admin: dict = Depends(require_admin)):
 
 
 @router.post("/presets/event-extras/undo")
-async def undo_event_extras(admin: dict = Depends(require_admin)):
+async def undo_event_extras(admin: dict = Depends(require_superadmin)):
     """After the event: the extras go back to the plan they sit on in the code. Their other changes (name, on/off) stay."""
     feats = await _overrides("features")
     back = []
@@ -331,7 +331,7 @@ async def undo_event_extras(admin: dict = Depends(require_admin)):
 
 
 @router.put("/menu")
-async def save_menu(body: MenuIn, admin: dict = Depends(require_admin)):
+async def save_menu(body: MenuIn, admin: dict = Depends(require_superadmin)):
     """After a drag in the menu editor: every page's group and position."""
     feats = await _overrides("features")
     seen: set[str] = set()
@@ -357,7 +357,7 @@ async def save_menu(body: MenuIn, admin: dict = Depends(require_admin)):
 
 # ───────────────────────── plans ─────────────────────────
 @router.patch("/plans/{tier}")
-async def patch_plan(tier: str, body: PlanPatch, admin: dict = Depends(require_admin)):
+async def patch_plan(tier: str, body: PlanPatch, admin: dict = Depends(require_superadmin)):
     if tier not in plans.TIERS:
         raise HTTPException(404, "No such plan")
     patch = body.model_dump(exclude_none=True)
@@ -383,7 +383,7 @@ async def patch_plan(tier: str, body: PlanPatch, admin: dict = Depends(require_a
 
 
 @router.post("/plans/{tier}/reset")
-async def reset_plan(tier: str, admin: dict = Depends(require_admin)):
+async def reset_plan(tier: str, admin: dict = Depends(require_superadmin)):
     if tier not in plans.TIERS:
         raise HTTPException(404, "No such plan")
     over = await _overrides("plans")
@@ -407,7 +407,7 @@ async def list_grants():
 
 
 @router.post("/grants")
-async def add_grant(body: GrantIn, admin: dict = Depends(require_admin)):
+async def add_grant(body: GrantIn, admin: dict = Depends(require_superadmin)):
     if body.feature not in plans.META:
         raise HTTPException(404, "No such feature")
     user = await db().users.find_one({"_id": body.user_id})
@@ -424,7 +424,7 @@ async def add_grant(body: GrantIn, admin: dict = Depends(require_admin)):
 
 
 @router.delete("/grants/{user_id}/{feature}")
-async def remove_grant(user_id: str, feature: str, admin: dict = Depends(require_admin)):
+async def remove_grant(user_id: str, feature: str, admin: dict = Depends(require_superadmin)):
     user = await db().users.find_one({"_id": user_id}, {"grants": 1})
     if not user:
         raise HTTPException(404, "Owner not found")
@@ -449,7 +449,7 @@ async def changes(limit: int = 100):
 
 
 @router.post("/changes/{change_id}/undo")
-async def undo(change_id: str, admin: dict = Depends(require_admin)):
+async def undo(change_id: str, admin: dict = Depends(require_superadmin)):
     c = await db().config_changes.find_one({"_id": change_id})
     if not c:
         raise HTTPException(404, "Not found")

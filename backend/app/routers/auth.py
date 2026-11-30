@@ -14,6 +14,7 @@ from ..security import (client_ip, clear_session, current_user, hash_otp, hash_p
                         otp_matches, password_matches, rate_limit)
 from ..services import attach_referral, invite_link, new_id, new_ref_code, notify, runs_own_hub, runs_status, track
 from ..sites import site_url
+from .. import backoffice as bo
 
 router = APIRouter(prefix="/api")
 log = logging.getLogger("auth")
@@ -102,8 +103,10 @@ async def login_with_code(phone: str, body: VerifyIn, request: Request, response
         user = await _accept_team_invite(user)
     if user.get("disabled"):
         raise HTTPException(403, "This account has been paused. Please contact the Business AI team.")
-    role = "admin" if phone in settings.admin_phones else "owner"  # ADMIN_PHONES is the single source of truth
+    # ADMIN_PHONES / SUPERADMIN_PHONES and the coaches list are the single source of truth
+    role = "admin" if bo.is_admin_phone(phone) else "coach" if await bo.coach_for(user) else "owner"
     await db().users.update_one({"_id": user["_id"]}, {"$set": {"last_seen_at": now(), "role": role}})
+    user["role"] = role
     issue_session(response, user)
     from ..day1_runs import attach_runs  # the number is now proven, so reports made with it can be opened here
     try:
@@ -250,7 +253,7 @@ async def _create_user(phone: str, body: VerifyIn) -> tuple[dict, bool]:
     body.ref = (body.ref or "").strip()[:12] or None
     body.src = (body.src or "").strip().lower()[:24] or None
     user = {"_id": new_id(), "phone": phone, "name": (body.name or "").strip()[:80], "plan": "free", "bonus_runs": 0,
-            "role": "admin" if phone in settings.admin_phones else "owner", "cohort": cohort, "session_version": 0, "created_at": now()}
+            "role": "admin" if bo.is_admin_phone(phone) else "owner", "cohort": cohort, "session_version": 0, "created_at": now()}
     threeday_until = ((c or {}).get("event") or {}).get("threeday_until")
     if invite:  # joining someone's team, not starting their own hub
         user.update(team_of=invite["owner_id"], team_role=invite.get("role", "staff"), name=user["name"] or invite.get("name", ""), cohort=None)
@@ -297,9 +300,17 @@ async def logout(response: Response):
 
 
 @router.get("/me")
-async def me(user: dict = Depends(current_user)):
+async def me(request: Request, user: dict = Depends(current_user)):
     owner, role = user, "owner"
-    if user.get("team_of"):
+    level = await bo.level(user)
+    target = await bo.view_target(user, request)
+    viewing = None
+    if target:      # v2.5: a coach or admin looking at a client's hub sees that hub
+        owner = target[0]
+        b = await db().businesses.find_one({"owner_id": owner["_id"]}, {"name": 1}) or {}
+        viewing = {"client_id": owner["_id"], "business_name": b.get("name") or owner.get("name") or owner.get("phone", ""),
+                   "owner_name": owner.get("name", ""), "as": level}
+    elif user.get("team_of"):
         owner = await db().users.find_one({"_id": user["team_of"]}) or {}
         role = user.get("team_role", "staff")
         if not owner or owner.get("disabled") or not plans.has(owner, "team_logins"):
@@ -322,7 +333,9 @@ async def me(user: dict = Depends(current_user)):
     kh = (await knowledge.completeness_for(ws, business))["percent"] if business else 0
     return {
         "user": {"id": user["_id"], "phone": user["phone"], "name": user.get("name", ""), "email": user.get("email"),
-                 "role": "admin" if user.get("role") == "admin" and user["phone"] in settings.admin_phones else "owner",
+                 # in a client's hub the page is the client's, so the admin menu stays out of it
+                 "role": "owner" if viewing else "admin" if level in ("admin", "superadmin") else "coach" if level == "coach" else "owner",
+                 "level": level,
                  "plan": owner.get("plan", "free"), "effective_plan": effective, "plan_name": plans.PLANS[effective]["name"],
                  "plan_source": plans.plan_source(owner),
                  "trial_until": trial["until"].isoformat() if trial.get("until") and not plans.open_ended(trial["until"])
@@ -342,7 +355,8 @@ async def me(user: dict = Depends(current_user)):
                      "site_live": bool(site and site.get("status") == "live"), "first_lead": leads > 0},
         "business_name": business.get("name", ""),
         "site": {"slug": site["slug"], "status": site["status"], "url": site_url(site["slug"])} if site else None,
-        "invite_link": invite_link(owner) if role == "owner" else None,
+        "invite_link": invite_link(owner) if role == "owner" and not viewing else None,
+        "viewing": viewing,
         "notices": notices,
         "approvals_waiting": approvals,
         "my_open_tasks": my_tasks,
