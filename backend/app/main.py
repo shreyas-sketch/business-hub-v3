@@ -91,6 +91,16 @@ async def hosts(request: Request, call_next):
 
 
 @app.middleware("http")
+async def view_changes(request: Request, call_next):
+    """v2.5: a coach's or the team's change in a client's hub is logged, and the owner told, only if it went through."""
+    response = await call_next(request)
+    pending = getattr(request.state, "view_change", None)
+    if pending and response.status_code < 400:
+        await backoffice.record_view_change(pending)
+    return response
+
+
+@app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")

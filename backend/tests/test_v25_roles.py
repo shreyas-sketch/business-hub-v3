@@ -136,3 +136,46 @@ async def test_an_owner_with_a_stray_view_cookie_is_not_affected(client):
     assert me["viewing"] is None and me["user"]["id"] != bid
     r = await a.put("/api/prospects/kinds", json={"kinds": ["invented builders"]})
     assert r.status_code in (200, 403) and (r.status_code != 403 or r.json()["detail"].get("code") != "view_only")
+
+
+async def test_a_refused_or_failed_change_in_a_clients_hub_is_not_logged_or_told(client):
+    """A change that doesn't go through (an owner-only HSN confirm, a bad body) leaves no "Changed …" line and no notice."""
+    admin = await new_owner(SUPER)
+    member = await v24_member("9800500011")
+    mid = await owner_id(member)
+    await db().users.update_one({"_id": mid}, {"$set": {"access.growth": now() + timedelta(days=30)}})
+    coach, _ = await _coach_with_client(admin, mid)
+    assert (await coach.post(f"/api/view/{mid}")).status_code == 200
+    before = await db().audit_log.count_documents({"client": mid, "action": "change"})
+    # allowed path, refused inside: only the owner confirms a code
+    r = await coach.post("/api/quotes/saved-items", json={"name": "Invented part", "unit": "nos", "gst": 18, "hsn": "9988", "confirmed": True})
+    assert r.status_code == 403, r.text
+    # allowed path, bad body
+    assert (await coach.put("/api/business", json={"name": ""})).status_code == 422
+    assert await db().audit_log.count_documents({"client": mid, "action": "change"}) == before
+    notes = (await member.get("/api/me")).json()["notices"]
+    assert not any("made changes in your hub" in n["text"] for n in notes)
+    # the same item without confirming goes through, and is logged once with one notice
+    r = await coach.post("/api/quotes/saved-items", json={"name": "Invented part", "unit": "nos", "gst": 18, "hsn": "9988"})
+    assert r.status_code == 200, r.text
+    assert await db().audit_log.count_documents({"client": mid, "action": "change"}) == before + 1
+    texts = [n["text"] for n in (await member.get("/api/me")).json()["notices"] if "made changes in your hub" in n["text"]]
+    assert len(texts) == 1 and texts[0].startswith("Your coach ")
+
+
+async def test_the_teams_notice_has_no_name_glued_on_and_coaches_arent_listed_as_owners(client):
+    admin = await new_owner(SUPER)
+    member = await v24_member("9800500012")
+    mid = await owner_id(member)
+    await db().users.update_one({"_id": mid}, {"$set": {"access.growth": now() + timedelta(days=30)}})
+    coach, _ = await _coach_with_client(admin, mid)
+    coach_id = (await coach.get("/api/me")).json()["user"]["id"]
+    listed = [c["id"] for c in (await admin.get("/api/coach/clients")).json()["clients"]]
+    assert mid in listed and coach_id not in listed
+    assert (await admin.post(f"/api/view/{mid}")).status_code == 200
+    b = (await member.get("/api/business")).json()
+    r = await admin.put("/api/business", json={**{k: b[k] for k in ("name", "city", "industry", "offers", "ideal_customer", "why_us", "proof",
+                                                                      "whatsapp", "email", "language")}, "why_us": "Invented same-day service"})
+    assert r.status_code == 200, r.text
+    texts = [n["text"] for n in (await member.get("/api/me")).json()["notices"] if "made changes in your hub" in n["text"]]
+    assert texts and all(t.startswith("The OwnerDesk team made changes") for t in texts)
