@@ -135,6 +135,14 @@ function QuestionnaireStep({ p, set }) {
           <Busy className="btn primary ai" disabled={!ready} onError={(e) => setErr(e.message)} run={async () => set(await api(`/key-person/${p.id}/questionnaire`, { method: "POST" }))}>
             Write {name}'s questionnaire · {p.costs.questionnaire} token</Busy>
           {!ready && <span className="small muted">Answer the questions in step 1 first.</span>}
+          {p.industry_questions?.length >= 3 && (   /* v2.5: the industry template's starter questions, no AI token */
+            <div className="row" style={{ alignItems: "center" }}>
+              <Busy className="btn sm" onError={(e) => setErr(e.message)}
+                run={async () => set(await api(`/key-person/${p.id}/questionnaire`, { method: "PUT", body: { questions: p.industry_questions.map((q) => ({ section: q.section, q: q.q, hint: "" })) } }))}>
+                Use your industry's {p.industry_questions.length} questions instead</Busy>
+              <span className="small muted">Free. You can change them after.</span>
+            </div>
+          )}
         </>
       ) : (
         <>

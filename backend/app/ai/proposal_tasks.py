@@ -32,13 +32,20 @@ def _offer_line(o: dict) -> str:
     return f"• {o['name']}" + (f" — {price}{' ' + unit if unit else ''}" if price else "")
 
 
+def _own_questions(p: dict) -> str:
+    qs = [str(q).strip() for q in (p.get("inquiry_questions") or []) if str(q).strip()][:5]
+    return f" (pick from the questions this business asks: {'; '.join(qs)})" if qs else ""
+
+
 def fallback(p: dict, lead: dict) -> dict:
     """The safe reply with no AI and no prices: thanks, and one or two questions to understand the need."""
     name = greeting_name(lead.get("name", "")) or ""
     biz = _v(p, "name", "us")
     hello = f"Hello {name}," if name else "Hello,"
-    qs = ["What exactly do you need, and roughly how much (size or quantity)?", "When do you need it, and where are you located?"]
-    text = f"{hello}\n\nThank you for contacting {biz}. To send you the right proposal, could you tell us:\n1. {qs[0]}\n2. {qs[1]}\n\nWe'll get back to you the same day."
+    own = [str(q).strip() for q in (p.get("inquiry_questions") or []) if str(q).strip()][:3]   # v2.5: the industry's questions
+    qs = own or ["What exactly do you need, and roughly how much (size or quantity)?", "When do you need it, and where are you located?"]
+    asks = "\n".join(f"{i}. {q}" for i, q in enumerate(qs, 1))
+    text = f"{hello}\n\nThank you for contacting {biz}. To send you the right proposal, could you tell us:\n{asks}\n\nWe'll get back to you the same day."
     return {"matched": False, "offers": [], "subject": f"Your inquiry to {biz}", "email_text": text + f"\n\nRegards,\n{biz}",
             "whatsapp_text": text, "questions": qs}
 
@@ -72,7 +79,7 @@ Message: {inquiry[:1500]}
 Write the reply proposal. Greet them by name, say what they asked in one line, suggest the matching offer(s) from the profile,
 give a price or price range ONLY if that exact price is written in the profile or the company documents, never a discount or a
 delivery date that isn't written there, and end with one next step (a call, a visit, or a booking). If nothing in the profile
-matches what they asked, don't guess: thank them and ask one or two short qualifying questions instead.
+matches what they asked, don't guess: thank them and ask one or two short qualifying questions instead{_own_questions(p)}.
 JSON: {{"matched": true|false, "offers": ["offer names used"], "subject": "email subject, max 10 words",
         "email_text": "the email, plain text, signed with the business name", "whatsapp_text": "the same for WhatsApp, max 700 characters",
         "questions": ["the qualifying questions, when not matched"]}}""", mock, 1500)

@@ -5,6 +5,7 @@ import { Busy, Copy, Field, FormError, Modal, Sheet, Switch, canAct, useHub, use
 import { Empty, Loading, Num, Pill, Tabs } from "../v2.jsx";
 import VoiceNote from "../components/VoiceNote.jsx";
 import QuoteStatus from "../components/QuoteStatus.jsx";
+import { SavedItemPick, SavedItems } from "../templates.jsx";
 import "./running.css";
 import "./invoicing.css";
 
@@ -39,7 +40,7 @@ const blankItem = () => ({ name: "", qty: "1", unit: "nos", rate: "", gst: 18, s
 const blankForm = () => ({ customer: { name: "", phone: "", gstin: "", address: "" }, items: [blankItem()], gst_mode: "intra", notes: "", terms: "", valid_days: 15, lead_id: "" });
 const fromQuote = (q) => ({
   customer: { name: q.customer?.name || "", phone: q.customer?.phone ? localPhone(q.customer.phone) : "", gstin: q.customer?.gstin || "", address: q.customer?.address || "" },
-  items: (q.items || []).map((i) => ({ name: i.name, qty: String(i.qty), unit: i.unit || "nos", rate: i.rate ? String(i.rate) : "", gst: i.gst, sac: i.sac || "", description: i.description || "" })),
+  items: (q.items || []).map((i) => ({ name: i.name, qty: String(i.qty), unit: i.unit || "nos", rate: i.rate ? String(i.rate) : "", gst: i.gst, sac: i.sac || "", description: i.description || "", ...(i.saved_item ? { saved_item: i.saved_item } : {}) })),
   gst_mode: q.gst_mode || "intra", notes: q.notes || "", terms: q.terms || "", valid_days: q.valid_days || 15, lead_id: q.lead_id || "",
 });
 
@@ -102,7 +103,7 @@ function Editor({ quote, prefill, onClose, onSaved }) {
     if (zero && !window.confirm(`${zero} ${zero === 1 ? "line has" : "lines have"} no rate (₹0). Save anyway?`)) return;
     const body = {
       customer: { name: f.customer.name.trim(), phone: f.customer.phone.trim(), gstin: f.customer.gstin.trim().toUpperCase(), address: f.customer.address.trim() },
-      items: named.map((i) => ({ name: i.name.trim(), qty: Number(i.qty), unit: i.unit.trim() || "nos", rate: Number(i.rate) || 0, gst: Number(i.gst), sac: (i.sac || "").trim(), description: (i.description || "").trim() })),
+      items: named.map((i) => ({ name: i.name.trim(), qty: Number(i.qty), unit: i.unit.trim() || "nos", rate: Number(i.rate) || 0, gst: Number(i.gst), sac: (i.sac || "").trim(), description: (i.description || "").trim(), ...(i.saved_item ? { saved_item: i.saved_item } : {}) })),
       gst_mode: f.gst_mode, notes: f.notes.trim(), terms: f.terms.trim(), valid_days: Number(f.valid_days) || 15, lead_id: f.lead_id || null,
     };
     const q = await api(edit ? `/quotes/${quote.id}` : "/quotes", { method: edit ? "PUT" : "POST", body });
@@ -157,7 +158,10 @@ function Editor({ quote, prefill, onClose, onSaved }) {
         ))}
       </div>
       <div className="row between">
-        <button className="btn sm" type="button" disabled={f.items.length >= 60} onClick={() => setF({ ...f, items: [...f.items, blankItem()] })}>Add a line</button>
+        <div className="row">
+          <button className="btn sm" type="button" disabled={f.items.length >= 60} onClick={() => setF({ ...f, items: [...f.items, blankItem()] })}>Add a line</button>
+          <SavedItemPick onPick={(it) => setF({ ...f, items: [...f.items.filter((x) => x.name.trim()), { name: it.name, qty: "1", unit: it.unit || "nos", rate: "", gst: it.gst, saved_item: it.id }] })} />
+        </div>
         {zero > 0 && <span className="small" style={{ color: "var(--amber)" }}>{zero} {zero === 1 ? "line needs" : "lines need"} a rate</span>}
       </div>
 
@@ -306,7 +310,7 @@ function InvoiceEditor({ onClose, onSaved }) {
     const c = f.customer;
     const inv = await api("/invoices", { method: "POST", body: {
       customer: { name: c.name.trim(), phone: c.phone.trim(), email: c.email.trim(), gstin: c.gstin.trim().toUpperCase(), state: c.state },
-      items: named.map((i) => ({ name: i.name.trim(), qty: Number(i.qty), unit: i.unit.trim() || "nos", rate: Number(i.rate), gst: Number(i.gst), sac: (i.sac || "").trim(), description: (i.description || "").trim() })),
+      items: named.map((i) => ({ name: i.name.trim(), qty: Number(i.qty), unit: i.unit.trim() || "nos", rate: Number(i.rate), gst: Number(i.gst), sac: (i.sac || "").trim(), description: (i.description || "").trim(), ...(i.saved_item ? { saved_item: i.saved_item } : {}) })),
       gst_mode: f.gst_mode || null, due_in_days: Number(f.due_in_days) || 0, paid_already: f.paid_already } });
     toast(`Invoice ${inv.number} made${inv.email?.sent ? " and emailed" : ""}`);
     onSaved(inv);
@@ -376,7 +380,10 @@ function InvoiceEditor({ onClose, onSaved }) {
         ))}
       </div>
       <div className="row between">
-        <button className="btn sm" type="button" disabled={f.items.length >= 60} onClick={() => setF({ ...f, items: [...f.items, blankItem()] })}>Add a line</button>
+        <div className="row">
+          <button className="btn sm" type="button" disabled={f.items.length >= 60} onClick={() => setF({ ...f, items: [...f.items, blankItem()] })}>Add a line</button>
+          <SavedItemPick onPick={(it) => setF({ ...f, items: [...f.items.filter((x) => x.name.trim()), { name: it.name, qty: "1", unit: it.unit || "nos", rate: "", gst: it.gst, saved_item: it.id }] })} />
+        </div>
         {zero > 0 && <span className="small" style={{ color: "var(--amber)" }}>{zero} {zero === 1 ? "line needs" : "lines need"} a rate</span>}
       </div>
       <div className="grid2" style={{ alignItems: "start" }}>
@@ -724,6 +731,7 @@ export default function Quotes() {
   const [credits] = useLoad("/credit-notes");
   const [editing, setEditing] = useState(null);   // null | "new" | "invoice" | a quotation
   const [settings, setSettings] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [invoiceFor, setInvoiceFor] = useState(null);
   const [params, setParams] = useSearchParams();
   const [prefill, setPrefill] = useState(null);
@@ -746,7 +754,8 @@ export default function Quotes() {
     <Sheet kicker="Sales · Invoicing" id="SA-03" pillar="Sales" money title={title}
       sub="Speak or type what the customer wants; the hub writes the GST quotation. Send it on WhatsApp, then turn it into an invoice the same day they say yes."
       actions={!editing && <>
-        <button className="btn" onClick={() => setSettings(!settings)}>Business details</button>
+        <button className="btn" onClick={() => { setSaved(!saved); setSettings(false); }}>Saved items</button>
+        <button className="btn" onClick={() => { setSettings(!settings); setSaved(false); }}>Business details</button>
         <button className="btn" onClick={() => { setEditing("invoice"); setSettings(false); }}>New invoice</button>
         <button className="btn primary" onClick={() => { setEditing("new"); setSettings(false); }}>New quotation</button>
       </>}>
@@ -754,6 +763,7 @@ export default function Quotes() {
       {me.features?.quote_followup && <p className="small muted">Quote follow-ups on day 2, 5 and 10 after you send a quotation wait in your <Link to="/approvals">Send list</Link>.</p>}
       {settings && !editing && <Settings onClose={() => setSettings(false)} />}
       {!editing && <StylePanel />}
+      {saved && !editing && <SavedItems onClose={() => setSaved(false)} />}
       {editing === "invoice" && <InvoiceEditor onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setTab("invoice"); reloadI(); top(); }} />}
       {editing && editing !== "invoice" && (
         <Editor key={editing === "new" ? `new-${prefill?.lead_id || ""}` : editing.id} quote={editing === "new" ? null : editing} prefill={editing === "new" ? prefill : null}

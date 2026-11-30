@@ -1,0 +1,311 @@
+"""v2.5 industry templates. Every person, business and number here is invented."""
+from datetime import timedelta
+
+import pytest
+
+from app import company_brain, followups, templates_engine as te
+from app import template_content as tc
+from app.ai import proposal_tasks
+from app.db import db, now
+from app.template_features import blanks_in
+from tests.conftest import new_owner
+from tests.v24_helpers import owner_id, v24_member
+
+SUPER = "+919999900000"
+COACH = "9800600001"
+BLANK_PROFILE = {"name": "Invented Precision Works", "city": "Pune", "industry": "CNC machining and fabrication for OEMs", "offers": [],
+                 "ideal_customer": "", "why_us": "", "proof": "", "whatsapp": "98200 00061", "email": "hello@invented-precision.example.in",
+                 "language": "English"}
+
+
+async def _member(phone: str = "9800600002", plan: str = "office"):
+    c = await v24_member(phone, profile=BLANK_PROFILE)
+    uid = await owner_id(c)
+    await db().users.update_one({"_id": uid}, {"$set": {f"access.{plan}": now() + timedelta(days=30)}})
+    return c, uid
+
+
+async def _coach_for(uid: str):
+    admin = await new_owner(SUPER)
+    cid = (await admin.post("/api/admin/coaches", json={"name": "Invented Coach", "phone": COACH})).json()["coaches"][0]["id"]
+    await admin.post(f"/api/admin/coaches/{cid}/clients", json={"owner_ids": [uid]})
+    return admin, await new_owner(COACH, name="Invented Coach")
+
+
+async def _open(c, uid: str, industry: str = "manufacturing"):
+    """Owner picks, coach gives the go-ahead, super admin has made the industry live."""
+    assert (await c.put("/api/templates/industry", json={"industry": industry, "model": None})).status_code == 200
+    admin, coach = await _coach_for(uid)
+    assert (await admin.post(f"/api/admin/templates/{industry}/live", json={"on": True})).status_code == 200
+    assert (await coach.post(f"/api/coach/clients/{uid}/go-ahead", json={"on": True})).status_code == 200
+    for key in ("company_brain", "lead_response", "win_back"):     # switched off by the v2.3 setup; switched on here to test them
+        assert (await admin.patch(f"/api/admin/config/features/{key}", json={"on": True})).status_code == 200
+    return admin, coach
+
+
+# ───────────────────────── the content itself ─────────────────────────
+def test_all_53_industries_have_content_for_every_feature_and_every_model():
+    assert len(tc.INDUSTRY_LIST) == 53 and set(tc.CONTENT) == set(tc.INDUSTRY_KEYS)
+    ai_fed = ("knowledge", "brand_kit", "inquiries", "call_coach", "lead_response", "prospects", "payment_reminders", "key_person")
+    for key in tc.INDUSTRY_KEYS:
+        for model in tc.MODELS:
+            for f in te.FEATURES:
+                c = tc.build(key, model, f.key)
+                if f.key == "win_back" and c is None:
+                    continue
+                assert c, (key, model, f.key)
+                if f.key in ai_fed:
+                    assert not blanks_in(c), (key, f.key, blanks_in(c))   # the AI writers read these: never a blank
+
+
+def test_content_rules_hold_in_every_industry():
+    from app.routers.leadideas import CHANNELS
+    from app.routers.sopset import FUNCTIONS
+    from app.routers.expenses import KINDS
+    from app.ai.keyperson_tasks import SECTIONS
+    for key, x in tc.CONTENT.items():
+        assert 4 <= len(x.offers) <= 12 and 4 <= len(x.why) <= 6 and 4 <= len(x.faqs) <= 10, key
+        assert all(i[0] in CHANNELS for i in x.ideas) and 4 <= len(x.ideas) <= 7, key
+        assert all(s[0] in FUNCTIONS for s in x.sops), key
+        assert x.expense[0] in KINDS, key
+        assert all(s in SECTIONS for s, _q in x.kp), key
+        assert len(x.magnet[1]) >= 6 and len(x.posts) >= 5 and 3 <= len(x.kinds) <= 6, key
+        assert all(len(o[0]) <= 80 for o in x.offers) and len(x.web[0]) <= 120 and len(x.web[1]) <= 300, key
+        assert len(x.what or "") <= 40, key
+        for _n, _u, hsn, gst in x.items:
+            assert hsn == "" or hsn.isdigit() and 4 <= len(hsn) <= 8, (key, hsn)
+            assert gst in (0, 0.25, 3, 5, 12, 18, 28), (key, gst)
+        if x.no_promo:
+            assert x.winback is False, key
+    for key in ("alcohol", "funeral", "immigration", "aerospace", "oil_gas"):
+        assert tc.INDUSTRY[key]["special"], key
+
+
+# ───────────────────────── who can open them ─────────────────────────
+async def test_the_owner_picks_but_only_a_coach_or_admin_can_open_the_templates(client):
+    c, uid = await _member()
+    assert (await c.get("/api/templates/knowledge")).json()["state"] == "no_industry"
+    await c.put("/api/templates/industry", json={"industry": "manufacturing", "model": "manufacturer"})
+    card = (await c.get("/api/templates/knowledge")).json()
+    assert card["state"] == "waiting" and "go-ahead" in card["message"]
+    assert (await c.post("/api/coach/clients/" + uid + "/go-ahead", json={"on": True})).status_code == 403   # not the owner
+    assert (await c.post("/api/templates/knowledge/use", json={})).status_code == 400
+    admin, coach = await _coach_for(uid)
+    assert (await coach.post(f"/api/coach/clients/{uid}/go-ahead", json={"on": True})).status_code == 200
+    assert (await c.get("/api/templates/knowledge")).json()["state"] == "not_ready"     # still Draft
+    assert (await coach.post("/api/admin/templates/manufacturing/live", json={"on": True})).status_code == 403
+    assert (await admin.post("/api/admin/templates/manufacturing/live", json={"on": True})).status_code == 200
+    assert (await c.get("/api/templates/knowledge")).json()["state"] == "ready"
+    # the owner changing the industry closes them again until the next go-ahead
+    await c.put("/api/templates/industry", json={"industry": "trading", "model": None})
+    assert (await c.get("/api/templates/knowledge")).json()["state"] == "waiting"
+    assert any(w["id"] == uid for w in (await admin.get("/api/admin/templates/waiting")).json()["owners"])
+
+
+async def test_a_plan_without_the_feature_sees_a_teaser_and_a_switched_off_feature_says_so(client):
+    c, uid = await _member(plan="lite")
+    admin, _coach = await _open(c, uid)
+    assert (await c.get("/api/templates/company_brain")).json()["state"] == "locked"     # Company Brain isn't in Membership
+    assert (await admin.patch("/api/admin/config/features/company_brain", json={"on": False})).status_code == 200
+    assert (await c.get("/api/templates/company_brain")).json()["state"] == "off"
+    assert (await c.get("/api/templates/knowledge")).json()["state"] == "ready"
+
+
+# ───────────────────────── using them ─────────────────────────
+async def test_knowledge_fills_only_whats_empty_with_the_why_lines_the_owner_ticked_and_undo_puts_it_back(client):
+    c, uid = await _member()
+    await _open(c, uid)
+    card = (await c.get("/api/templates/knowledge")).json()
+    assert card["preview"]["offers"] and card["choices"][0]["key"] == "why"
+    pick = card["preview"]["why_choices"][:2]
+    r = await c.post("/api/templates/knowledge/use", json={"choices": {"why": pick + ["Invented claim nobody ticked"]}})
+    assert r.status_code == 200, r.text
+    b = (await c.get("/api/business")).json()
+    assert len(b["offers"]) >= 4 and all(o["price"] == "" for o in b["offers"]) and b["why_us"] == "\n".join(pick)
+    # used again: nothing left to fill
+    assert (await c.post("/api/templates/knowledge/use", json={})).status_code == 400
+    assert (await c.post("/api/templates/knowledge/undo")).status_code == 200
+    b = (await c.get("/api/business")).json()
+    assert b["offers"] == [] and b["why_us"] == "" and b["ideal_customer"] == ""
+
+
+async def test_undo_never_overwrites_what_the_owner_changed_since(client):
+    c, uid = await _member()
+    await _open(c, uid)
+    await c.post("/api/templates/call_coach/use", json={})
+    await db().businesses.update_one({"owner_id": uid}, {"$set": {"call_checklist": ["Invented own point"]}})
+    r = await c.post("/api/templates/call_coach/undo")
+    assert r.status_code == 409
+    assert (await db().businesses.find_one({"owner_id": uid}))["call_checklist"] == ["Invented own point"]
+
+
+async def test_a_website_from_a_template_cant_go_live_with_blanks(client):
+    c, uid = await _member()
+    await _open(c, uid)
+    r = await c.post("/api/templates/website/use", json={})
+    assert r.status_code == 200, r.text
+    site = (await c.get("/api/site")).json()
+    assert site["status"] == "draft" and "Pune" in site["content"]["headline"]
+    r = await c.post("/api/site/publish")
+    assert r.status_code == 400 and "Fill the blanks" in r.json()["detail"]
+    s = await db().sites.find_one({"owner_id": uid})
+    import json
+    clean = json.loads(json.dumps(s["content"]).replace("[add ", "(added: "))
+    await db().sites.update_one({"_id": s["_id"]}, {"$set": {"content": clean}})
+    assert (await c.post("/api/site/publish")).status_code == 200
+
+
+async def test_hsn_codes_are_suggestions_until_the_owner_confirms_them(client):
+    c, uid = await _member()
+    _admin, coach = await _open(c, uid)
+    assert (await c.post("/api/templates/invoicing/use", json={})).status_code == 200
+    items = (await c.get("/api/quotes/saved-items")).json()["items"]
+    job = next(i for i in items if i["hsn"])
+    assert not job["hsn_confirmed"]
+    line = {"name": job["name"], "qty": 10, "unit": job["unit"], "rate": 100, "gst": 12, "saved_item": job["id"]}
+    quote = {"customer": {"name": "Invented Buyer"}, "items": [line], "gst_mode": "intra", "notes": "", "terms": "Invented terms with no blanks."}
+    r = await c.post("/api/quotes", json=quote)
+    assert r.status_code == 400 and "Confirm the HSN" in r.json()["detail"]
+    # a coach looking at the hub can't confirm it
+    await coach.post(f"/api/view/{uid}")
+    r = await coach.put(f"/api/quotes/saved-items/{job['id']}", json={"name": job["name"], "unit": job["unit"], "hsn": job["hsn"], "gst": 12, "confirmed": True})
+    assert r.status_code == 403
+    r = await c.put(f"/api/quotes/saved-items/{job['id']}", json={"name": job["name"], "unit": job["unit"], "hsn": job["hsn"], "gst": 12, "confirmed": True})
+    assert r.status_code == 200
+    r = await c.post("/api/quotes", json=quote)
+    assert r.status_code == 200, r.text
+    assert r.json()["items"][0]["hsn"] == job["hsn"]
+    # the template's terms have blanks: a quotation can't go out with them
+    r = await c.post("/api/quotes", json={**quote, "terms": ""})
+    assert r.status_code == 400 and "blanks" in r.json()["detail"]
+
+
+async def test_company_brain_drafts_are_not_used_until_the_owner_checks_them(client):
+    c, uid = await _member()
+    await _open(c, uid)
+    assert (await c.post("/api/templates/company_brain/use", json={})).status_code == 200
+    docs = [d for d in (await c.get("/api/brain-docs")).json()["docs"] if d.get("draft")]
+    assert len(docs) == 2
+    assert await company_brain.context(uid, "drawing sample lead time material") == ""
+    pol = next(d for d in docs if d["kind"] == "policy")
+    r = await c.post(f"/api/brain-docs/{pol['id']}/checked")
+    assert r.status_code == 400 and "blanks" in r.json()["detail"]
+    text = pol["text"].replace("[add ", "(filled: ")
+    assert (await c.put(f"/api/brain-docs/{pol['id']}", json={"text": text})).status_code == 200
+    assert (await c.post(f"/api/brain-docs/{pol['id']}/checked")).status_code == 200
+    assert "dispatch" in (await company_brain.context(uid, "dispatch delivery freight")).lower()
+
+
+async def test_reminders_proposals_and_call_scoring_use_the_templates(client):
+    c, uid = await _member()
+    await _open(c, uid)
+    for f in ("payment_reminders", "inquiries", "call_coach"):
+        assert (await c.post(f"/api/templates/{f}/use", json={})).status_code == 200, f
+    b = await db().businesses.find_one({"owner_id": uid})
+    msg = followups.message("overdue", 1, followups.SAMPLE_DUE, b)
+    assert msg["text"].startswith("Dear ") and "look forward to your next order" in msg["text"]
+    fb = proposal_tasks.fallback(b, {"name": "Invented Buyer", "message": "need something"})
+    assert "drawing" in fb["whatsapp_text"]
+    from app.ai.chat_tasks import _checklist
+    assert "tolerances" in _checklist(b)
+
+
+async def test_a_coach_can_load_everything_for_the_owner_who_sees_who_did_it(client):
+    c, uid = await _member()
+    _admin, coach = await _open(c, uid)
+    r = await coach.post(f"/api/coach/clients/{uid}/load")
+    assert r.status_code == 200, r.text
+    done = {x["feature"] for x in r.json()["results"] if x["done"]}
+    assert {"knowledge", "website", "sops", "pipeline", "social", "expenses", "prospects"} <= done
+    assert "win_back" not in done and "compliance" not in done      # those need the owner's own choices
+    over = (await c.get("/api/templates")).json()
+    used = [f for f in over["features"] if f["state"] == "used"]
+    assert used and all(f["used"]["by"] == "your coach" for f in used)
+    assert any(ch["level"] == "coach" for ch in over["changes"])
+    # nothing was sent to anyone
+    assert await db().approvals.count_documents({"ws": uid}) == 0
+
+
+async def test_only_a_super_admin_edits_the_words_and_the_shape_stays(client):
+    c, uid = await _member()
+    admin, coach = await _open(c, uid)
+    tpl = (await admin.get("/api/admin/templates/manufacturing")).json()
+    inq = next(f for f in tpl["features"] if f["feature"] == "inquiries")["content"]
+    edited = {"questions": ["Invented question one?", "Invented question two?"]}
+    assert (await coach.put("/api/admin/templates/manufacturing/inquiries", json={"content": edited})).status_code == 403
+    assert (await admin.put("/api/admin/templates/manufacturing/inquiries", json={"content": {"wrong": []}})).status_code == 400
+    r = await admin.put("/api/admin/templates/manufacturing/inquiries", json={"content": edited})
+    assert r.status_code == 200, r.text
+    card = (await c.get("/api/templates/inquiries")).json()
+    assert card["preview"]["questions"] == edited["questions"] and card["version"] == "edit-1"
+    assert (await admin.delete("/api/admin/templates/manufacturing/inquiries")).status_code == 200
+    assert (await c.get("/api/templates/inquiries")).json()["preview"]["questions"] == inq["questions"]
+
+
+@pytest.mark.parametrize("feature", ["brand_kit", "sops", "pipeline", "lead_magnet", "social", "lead_ideas", "prospects", "expenses",
+                                     "lead_response", "key_person"])
+async def test_each_template_fills_and_undoes_cleanly(client, feature):
+    c, uid = await _member()
+    await _open(c, uid)
+    r = await c.post(f"/api/templates/{feature}/use", json={})
+    assert r.status_code == 200, (feature, r.text)
+    assert (await c.get(f"/api/templates/{feature}")).json()["state"] == "used"
+    r = await c.post(f"/api/templates/{feature}/undo")
+    assert r.status_code == 200, (feature, r.text)
+    assert (await c.get(f"/api/templates/{feature}")).json()["state"] == "ready"
+
+
+async def test_compliance_and_win_back_take_the_owners_own_choices(client):
+    c, uid = await _member()
+    await _open(c, uid)
+    card = (await c.get("/api/templates/compliance")).json()
+    first = card["choices"][0]["options"][0]["value"]
+    assert (await c.post("/api/templates/compliance/use", json={"choices": {}})).status_code == 400
+    r = await c.post("/api/templates/compliance/use", json={"choices": {"items": {first: "2027-03-31"}}})
+    assert r.status_code == 200, r.text
+    assert await db().compliance_items.count_documents({"owner_id": uid, "due_date": "2027-03-31"}) == 1
+    wb = (await c.get("/api/templates/win_back")).json()
+    offer = wb["choices"][0]["options"][0]["value"]
+    r = await c.post("/api/templates/win_back/use", json={"choices": {"offer": offer}})
+    assert r.status_code == 200, r.text
+    st = await db().winback_settings.find_one({"_id": uid})
+    assert st["offer"] == offer and not st.get("on")
+
+
+# ───────────────────────── v2.5 extra checks ─────────────────────────
+async def test_staff_cant_use_templates_but_a_manager_can(client):
+    c, uid = await _member("9800600031", plan="growth")
+    admin, _coach = await _open(c, uid)
+    assert (await admin.patch("/api/admin/config/features/team_logins", json={"on": True})).status_code == 200   # off in the v2.3 setup
+    for role, phone in (("staff", "9800600032"), ("manager", "9800600033")):
+        r = await c.post("/api/team/invites", json={"phone": phone, "name": f"Invented {role}", "role": role})
+        assert r.status_code == 200, r.text
+    staff, manager = await new_owner("9800600032"), await new_owner("9800600033")
+    r = await staff.post("/api/templates/knowledge/use", json={})
+    assert r.status_code == 403, r.text
+    assert (await staff.put("/api/templates/industry", json={"industry": "trading", "model": None})).status_code == 403
+    r = await manager.post("/api/templates/knowledge/use", json={"choices": {"why": []}})
+    assert r.status_code == 200, r.text
+
+
+async def test_a_special_industry_needs_a_named_review_before_it_goes_live(client):
+    admin = await new_owner(SUPER)
+    for key in ("alcohol", "funeral", "immigration", "aerospace", "oil_gas"):
+        r = await admin.post(f"/api/admin/templates/{key}/live", json={"on": True})
+        assert r.status_code == 400 and r.json()["detail"]["code"] == "needs_review", key
+    r = await admin.post("/api/admin/templates/funeral/live", json={"on": True, "reviewed_by": "Invented Reviewer"})
+    assert r.status_code == 200, r.text
+    row = next(i for i in (await admin.get("/api/admin/templates")).json()["industries"] if i["key"] == "funeral")
+    assert row["status"] == "live" and row["reviewed_by"] == "Invented Reviewer"
+    # an ordinary industry needs no reviewer
+    assert (await admin.post("/api/admin/templates/textiles/live", json={"on": True})).status_code == 200
+
+
+def test_no_promo_industries_have_no_offers_or_festival_ideas():
+    for key, x in tc.CONTENT.items():
+        if not x.no_promo:
+            continue
+        assert x.winback is False and tc.build(key, None, "win_back") is None
+        assert not any(c in ("festival_posts", "corporate_orders") for c, *_ in x.ideas), key
+        text = " ".join(h + " " + b for h, b in x.posts).lower()
+        assert not any(w in text for w in ("offer", "discount", "sale", "festival", "% off")), key

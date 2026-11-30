@@ -3,6 +3,7 @@ import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "reac
 import { api, rupees, setChangedHandler, setLimitHandler, setLockedHandler, localPhone, tokenSpan } from "./api.js";
 import { Copy, Gate, HubCtx, LockIcon, Logo, Modal } from "./ui.jsx";
 import { Finder, Icon, allPages, findPage, rememberPage } from "./shell.jsx";
+import { TemplateSlot, ViewBanner } from "./templates.jsx";
 import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
 import Onboarding from "./pages/Onboarding.jsx";
@@ -94,6 +95,13 @@ const AdminOnboarding = lazy(() => import("./pages/AdminOnboarding.jsx"));
 const Prospects = lazy(() => import("./pages/Prospects.jsx"));
 const CallCoach = lazy(() => import("./pages/CallCoach.jsx"));
 const AiTeam = lazy(() => import("./pages/AiTeam.jsx"));
+// v2.5: industry templates, coaches, super admin
+const Templates = lazy(() => import("./pages/Templates.jsx"));
+const CoachClients = lazy(() => import("./pages/Coach.jsx").then((m) => ({ default: m.CoachClients })));
+const CoachClient = lazy(() => import("./pages/Coach.jsx").then((m) => ({ default: m.CoachClient })));
+const AdminCoaches = lazy(() => import("./pages/AdminCoaches.jsx"));
+const AdminTemplates = lazy(() => import("./pages/AdminTemplates.jsx"));
+const AdminTemplateIndustry = lazy(() => import("./pages/AdminTemplates.jsx").then((m) => ({ default: m.AdminTemplateIndustry })));
 const kit = (name) => lazy(() => import("./pages/Kits.jsx").then((m) => ({ default: m[name] })));
 const [Competence, Culture, Decisions, Hiring, Reviews, Roles, Sops] = ["Competence", "Culture", "Decisions", "Hiring", "Reviews", "Roles", "Sops"].map(kit);
 
@@ -133,6 +141,8 @@ const PAGES = [
   // v2.4: the growth features
   ["/prospects", Prospects, "prospects", "manager"], ["/prospects/:id", Prospects, "prospects", "manager"],
   ["/call-coach", CallCoach, "call_coach", "manager"], ["/ai-team", AiTeam, "ai_team", "manager"],
+  // v2.5: industry templates (the owner or a manager; a coach looking at the hub)
+  ["/templates", Templates, null, "manager"],
 ];
 
 const NAV_KEY = "ah_nav_open";
@@ -153,8 +163,16 @@ function Nav({ me, pathname }) {
     { key: "a-calls", label: "Manage member calls", path: "/admin/calls" }, { key: "a-rec", label: "Manage recordings", path: "/admin/recordings" },
     { key: "a-compliance", label: "Compliance rules", path: "/admin/compliance" }, { key: "a-email", label: "Email", path: "/admin/email" },
     { key: "a-onboarding", label: "Onboarding", path: "/admin/onboarding" }, { key: "a-audit", label: "Engine Audit", path: "/admin/audit" }] }] : [];
+  // v2.5: coaches, the template library and owners' hubs (admins); a coach's own login has only their clients
+  const staff = me.user.role === "coach" ? [{ group: "Coach", items: [{ key: "c-clients", label: "My clients", path: "/coach" }] }]
+    : me.user.role === "admin" ? [{ group: "Coaches & templates", items: [
+      { key: "a-hubs", label: "Owners' hubs", path: "/coach" }, { key: "a-coaches", label: "Coaches", path: "/admin/coaches" },
+      { key: "a-templates", label: "Industry templates", path: "/admin/templates" }] }, ...admin] : [];
+  // v2.5: the owner or a manager (or a coach/admin looking at the hub) picks the industry and uses its templates
+  const ready = me.user.role !== "coach" && me.user.role !== "admin" && (me.viewing || ["owner", "manager"].includes(me.workspace.role))
+    ? [{ group: "Ready-made", items: [{ key: "templates", label: "Industry templates", path: "/templates" }] }] : [];
   // v2.3: each engine's own page comes first in its group; an engine that opens on a later event day says so
-  const groups = [...admin, ...(me.menu || []).map((g) => (g.engine
+  const groups = [...staff, ...ready, ...(me.user.role === "coach" ? [] : me.menu || []).map((g) => (g.engine
     ? { ...g, items: [{ key: `engine-${g.section}`, label: `About the ${g.group}`, path: `/engine/${g.section}` }, ...g.items] } : g))];
   const shut = (g) => (g.engine ? (me.engines || []).find((x) => x.key === g.section && !x.open) : null);
   const usable = groups.reduce((n, g) => n + g.items.filter((it) => !it.locked).length, 0);
@@ -168,7 +186,7 @@ function Nav({ me, pathname }) {
         const open_ = items.filter((it) => !it.locked);
         const locked = items.filter((it) => it.locked);
         const here = items.some((it) => isOn(it.path));
-        const byDefault = group === "Admin" || (crowded ? here || group === "Start" : open_.length > 0 || here);
+        const byDefault = gi < staff.length || (crowded ? here || group === "Start" : open_.length > 0 || here);
         const expanded = here || (saved[group] ?? byDefault);
         const showLocked = saved[`${group}:locked`] ?? false;
         const link = (it) => (
@@ -201,7 +219,7 @@ function Nav({ me, pathname }) {
                   <a href={`mailto:${me.links.support_email}`}><span>Email support</span><span className="muted">↗</span></a>)}
               </div>
             )}
-            {gi === admin.length - 1 && admin.length > 0 && <hr className="nav-rule" />}
+            {gi === staff.length - 1 && staff.length > 0 && <hr className="nav-rule" />}
           </div>
         );
       })}
@@ -259,10 +277,10 @@ function Shell({ me, children }) {
         <button type="button" className="find-btn" onClick={() => { setOpen(false); setFinding(true); }}><Icon name="search" />Go to…<kbd>/</kbd></button>
         <Nav me={me} pathname={loc.pathname} />
         <div className="foot">
-          <div className="runs">
+          {me.user.role !== "coach" && <div className="runs">
             <span>{me.event ? "AI tokens for the event" : "AI tokens this month"}</span><b>{me.runs.left.toLocaleString("en-IN")} left</b>
             <div className="meter ai-meter" role="meter" aria-label="AI tokens left" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(runsPct)}><i style={{ width: `${runsPct}%` }} /></div>
-          </div>
+          </div>}
           <button type="button" className="logout" onClick={logout}><Icon name="logout" />Log out</button>
         </div>
       </aside>
@@ -284,14 +302,14 @@ function Shell({ me, children }) {
                 <div className="meter ai-meter"><i style={{ width: `${runsPct}%` }} /></div>
               </div>
               <div>
-                {me.workspace.role === "owner" && <NavLink to="/plans" role="menuitem">Plans & billing</NavLink>}
+                {me.workspace.role === "owner" && !me.viewing && <NavLink to="/plans" role="menuitem">Plans & billing</NavLink>}
                 {can("business_brain") && <NavLink to="/knowledge" role="menuitem">Knowledge Hub</NavLink>}
                 <button type="button" className="linkish" role="menuitem" onClick={logout}>Log out</button>
               </div>
             </div>
           )}
         </header>
-        <div className="desk">{children}</div>
+        <div className="desk"><ViewBanner />{children}</div>
       </main>
       <nav className="tabbar" aria-label="Shortcuts">
         <NavLink to={me.landing || "/home"} className={isOn(me.landing || "/home") ? "on" : ""}><Icon name="Start" />Home</NavLink>
@@ -396,9 +414,21 @@ export default function App() {
         <p className="sub">{me.blocked}</p>
         <button className="btn" onClick={async () => { await api("/auth/logout", { method: "POST" }); window.location.href = "/"; }}>Log out</button></div></div>
     );
-  } else if (!me.progress.profile && me.user.role !== "admin" && !me.workspace.is_team && path !== "/start" && path !== "/plans") {
+  } else if (me.user.role === "coach" && !me.viewing) {   // v2.5: a coach's own login has only their clients
+    page = (
+      <Shell me={me}>
+        <Suspense fallback={<div className="muted">Loading…</div>}>
+          <Routes>
+            <Route path="/coach" element={<CoachClients />} />
+            <Route path="/coach/clients/:id" element={<CoachClient />} />
+            <Route path="*" element={<Navigate to="/coach" replace />} />
+          </Routes>
+        </Suspense>
+      </Shell>
+    );
+  } else if (!me.progress.profile && me.user.role !== "admin" && !me.viewing && !me.workspace.is_team && path !== "/start" && path !== "/plans") {
     page = <Navigate to="/start" replace />;
-  } else if (path === "/start" && !me.workspace.is_team) {
+  } else if (path === "/start" && !me.workspace.is_team && !me.viewing) {
     page = <Onboarding />;
   } else if (publicPaths.includes(path)) {
     page = <Navigate to={me.user.role === "admin" && !me.progress.profile ? "/admin" : me.landing || "/home"} replace />;
@@ -409,9 +439,12 @@ export default function App() {
         <Routes>
           {PAGES.map(([path, Page, feature, role]) => (
             <Route key={path} path={path} element={
-              <Gate feature={feature} role={role} kicker={me.feature_info?.[feature]?.label || "Locked"} what={me.feature_info?.[feature]?.what}>
+              <TemplateSlot path={path}>
+              <Gate feature={feature} role={role} kicker={me.feature_info?.[feature]?.label || "Locked"} what={me.feature_info?.[feature]?.what}
+                title={feature && me.feature_info?.[feature] && !me.feature_info[feature].on ? <>This part of the hub is <em>switched off</em>.</> : undefined}>
                 <Page />
-              </Gate>} />
+              </Gate>
+              </TemplateSlot>} />
           ))}
           <Route path="/studio" element={<Navigate to="/writer" replace />} />
           <Route path="/control" element={<Navigate to="/dashboard" replace />} />{/* the Control Room is the dashboard now */}
@@ -426,6 +459,11 @@ export default function App() {
           {me.user.role === "admin" && <Route path="/admin/email" element={<AdminEmail />} />}
           {me.user.role === "admin" && <Route path="/admin/onboarding" element={<AdminOnboarding />} />}
           {me.user.role === "admin" && <Route path="/admin/audit" element={<AdminAudit />} />}
+          {me.user.role === "admin" && <Route path="/admin/coaches" element={<AdminCoaches />} />}
+          {me.user.role === "admin" && <Route path="/admin/templates" element={<AdminTemplates />} />}
+          {me.user.role === "admin" && <Route path="/admin/templates/:key" element={<AdminTemplateIndustry />} />}
+          {me.user.role === "admin" && <Route path="/coach" element={<CoachClients />} />}
+          {me.user.role === "admin" && <Route path="/coach/clients/:id" element={<CoachClient />} />}
           <Route path="*" element={<Navigate to={me.landing || "/home"} replace />} />
         </Routes>
         </Suspense>

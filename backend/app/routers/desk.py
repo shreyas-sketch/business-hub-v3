@@ -275,6 +275,21 @@ class Line(BaseModel):
     gst: float = Field(default=18, ge=0, le=gst_slabs.MAX)
     sac: str = Field(default="", max_length=10, pattern=r"^[0-9 ]*$")    # SAC (services) or HSN (goods) code, printed per line
     description: str = Field(default="", max_length=600)                 # a line or two under the item on the invoice
+    saved_item: str | None = Field(default=None, max_length=20)   # v2.5: from Saved items; its HSN/SAC code comes along once confirmed
+    hsn: str | None = Field(default=None, max_length=12)          # set by the server from the saved item, never typed here
+
+
+async def _lines(ws: str, body_items: list, gst_mode: str) -> list[dict]:
+    from .templates import check_lines
+    return await check_lines(ws, [i.model_dump() for i in body_items], gst_mode)
+
+
+def _no_blanks(*texts: str) -> None:
+    """v2.5: a template's terms have blanks like [add lead time]; a quotation never goes out with one."""
+    from ..template_features import blanks_in
+    left = blanks_in(list(texts))
+    if left:
+        raise HTTPException(400, f"Fill the blanks in your terms or notes first: {', '.join(sorted(set(left))[:3])}")
 
 
 class QCustomer(BaseModel):
@@ -587,11 +602,12 @@ async def remove_style_sample(sid: str, ctx: Ctx = Depends(feature("quotations",
 
 @router.post("/quotes")
 async def save_quote(body: QuoteIn, ctx: Ctx = Depends(feature("quotations", "manager"))):
-    items = [i.model_dump() for i in body.items]
+    items = await _lines(ctx.ws, body.items, body.gst_mode)
     tot = totals(items, body.gst_mode)
     cust = body.customer.model_dump()
     cust["phone"] = _phone(cust["phone"]) or cust["phone"].strip()
     s = await db().quote_settings.find_one({"_id": ctx.ws}) or {}
+    _no_blanks(body.notes, body.terms.strip() or s.get("terms", ""))
     doc = {"_id": new_id(), "ws": ctx.ws, "kind": "quote", "number": await next_number(ctx.ws, "quote"), "customer": cust, "items": items,
            "gst_mode": body.gst_mode, "totals": tot, "status": "draft", "notes": body.notes.strip(), "terms": body.terms.strip() or s.get("terms", ""),
            "valid_days": body.valid_days, "lead_id": body.lead_id, "followups": 0, "created_by": ctx.actor, "created_at": now(), "updated_at": now()}
@@ -607,7 +623,8 @@ async def edit_quote(qid: str, body: QuoteIn, ctx: Ctx = Depends(feature("quotat
         raise HTTPException(404, "Not found")
     if q["kind"] == "invoice" or q["status"] in ("accepted", "lost"):
         raise HTTPException(400, "This one is closed. Make a new quotation instead.")
-    items = [i.model_dump() for i in body.items]
+    items = await _lines(ctx.ws, body.items, body.gst_mode)
+    _no_blanks(body.notes, body.terms)
     cust = body.customer.model_dump()
     cust["phone"] = _phone(cust["phone"]) or cust["phone"].strip()
     await db().quotes.update_one({"_id": qid}, {"$set": {"customer": cust, "items": items, "gst_mode": body.gst_mode, "totals": totals(items, body.gst_mode),

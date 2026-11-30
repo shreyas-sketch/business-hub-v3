@@ -38,7 +38,7 @@ export default function Home() {
       : { title: <>Get your first <em>lead</em>.</>, text: "Share your website link on WhatsApp Status, your groups and your Google listing. Customers fill the form; you get an alert.", to: "/website", cta: "Share my website" },
     score: { title: <>Check your Business <em>Score</em>.</>, text: "10 quick questions. Get your score out of 100 and the 3 fixes that matter most.", to: "/score", cta: "Get my score" },
   }[steps[nextIdx][0]];
-  const first = (me.user.name || "").trim().split(/\s+/)[0];  // the person's own name only, never a word of the business name
+  const first = ((me.viewing ? me.viewing.owner_name : me.user.name) || "").trim().split(/\s+/)[0];   // v2.5: in a client's hub, the owner's name  // the person's own name only, never a word of the business name
   const today = week?.today;
   const streak = week?.streak;
 

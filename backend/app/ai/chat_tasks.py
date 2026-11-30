@@ -195,6 +195,12 @@ def score_mock(transcript: list[dict]) -> dict:
     return {"scores": scores, "fixes": fixes[:3], "best": "You stayed polite under pressure."}
 
 
+def _checklist(p: dict) -> str:
+    """v2.5: what a good sales call covers in this business's industry (from its template), for the fixes."""
+    items = [str(x).strip() for x in (p.get("call_checklist") or []) if str(x).strip()][:8]
+    return ("\nIn this business, a good call also covers: " + "; ".join(items) + ". Use it when you choose the fixes.") if items else ""
+
+
 async def score_conversation(p: dict, transcript: list[dict], kind: str = "role-play"):
     convo = "\n".join(f"{'CUSTOMER' if m['role'] == 'customer' else 'SALESPERSON'}: {m['text'][:800]}" for m in transcript[-40:])
     return await complete("You are a strict, kind sales coach for Indian small businesses. Score only what the salesperson actually said.",
@@ -204,7 +210,7 @@ THE {kind.upper()}:
 {convo}
 
 Score the salesperson from 0 to 10 on: {', '.join(CRITERIA)}. One short note each. Then exactly 3 specific fixes for next time,
-and the one thing they did best.
+and the one thing they did best.{_checklist(p)}
 JSON only: {{"scores": [{{"criterion": "...", "score": 0, "note": "..."}}], "fixes": ["...", "...", "..."], "best": "..."}}""",
                           lambda: score_mock(transcript), 900)
 

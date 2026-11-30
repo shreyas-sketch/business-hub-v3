@@ -1,0 +1,178 @@
+# OwnerDesk v2.5 — industry templates, coaches, super admin: handoff
+
+26 November 2026. Base: OwnerDesk v2.4 (commit `b1c72e5`). The spec is `docs/V25_SPEC.md`.
+
+Nothing here was deployed. Nothing was tried with a real AI key, a real WhatsApp account or real customer data.
+Everything was checked with the test AI writer (`AI_PROVIDER=mock`) and invented businesses and people.
+
+---
+
+## 1. What is new
+
+**For the business owner**
+
+- **Ready-made → Industry templates** (`/templates`). The owner (or a manager) picks the industry (53) and how they
+  mainly do business (Manufacturer, Trader/Distributor, Service provider, Shop/Retail, Online seller).
+- The templates stay **locked until a coach, admin or super admin gives the go-ahead** from their side. The owner can
+  never unlock them. One go-ahead opens all of them. If the owner changes the industry, they lock again.
+- On 19 pages a **template card** sits above the page: Preview, then "Use this template". It fills **only what is
+  empty**, never overwrites, and every use can be **undone**. The page reloads to show what was filled.
+- If the plan doesn't include a feature, its card says **"Upgrade to use"**. Event accounts see everything open, as
+  before. Staff logins never see templates.
+- The owner sees their coach, the coach's notes, and **every change made by a coach or the OwnerDesk team**, and gets
+  one notice a day when someone changed something.
+- **Saved items** on Invoicing: items with an HSN/SAC code. Template codes arrive marked **"Suggested, please check"**.
+  **Only the business owner can confirm a code**. A GST quotation or invoice with an unconfirmed code is refused.
+- **Company Brain**: template FAQs and policies arrive as **drafts**. The AI staff don't read a draft until the owner
+  fills the blanks and marks it checked.
+- **Key-person knowledge**: "Use your industry's questions instead" (free, no AI token).
+
+**For coaches** (`/coach`)
+
+- A coach logs in with their own phone number and sees **only the clients given to them** (one by one, or a whole
+  event batch). Per client: progress in numbers, set industry, give the go-ahead, "Load the ready templates for
+  them", notes for the owner, the change log, and "Suggest a change to a template".
+- **"Open their hub"** shows the client's OwnerDesk exactly as the owner sees it: customers, chats, invoices, money owed,
+  bank statements, expenses (Harsh's decision, point 3). A banner says whose hub it is; "Back to my clients" leaves it.
+- In the hub a coach **can change setup content only**: website text, Knowledge Hub, SOPs, brand kit, pipeline
+  stages, quotation items and terms, message wording, lead magnet, social posts, expenses categories, compliance
+  items, key-person questions, Company Brain drafts, and the templates. **Everything else is refused** (403
+  `view_only`): sending messages, money, contacts and deals, plans and billing, publishing the website.
+
+**For the OwnerDesk team**
+
+- **Admin → Coaches**: add and remove coaches, give clients one by one or a whole batch, take them back.
+  A removed coach loses access on their next click.
+- **Admin → Industry templates**: the library (53 industries, Draft or Live), who is waiting for a go-ahead (owners
+  with no coach land here), what is used, coaches' suggestions, and every change made in owners' hubs.
+- Per industry: a preview of all 19 templates for any business model, **edit the words** (super admin), "Back to the
+  written one", rename or hide the industry, and **Make live**.
+- **Owners' hubs** (`/coach` for admins): every owner, with "Open their hub".
+
+---
+
+## 2. Who can do what
+
+| | Super admin | Admin | Coach | Owner | Manager | Staff |
+|---|---|---|---|---|---|---|
+| Prices, plans, payments, free access, commissions | Yes | No | No | No | No | No |
+| Add / remove coaches, give clients | Yes | Yes | No | No | No | No |
+| Edit template words, Make live, rename industries | Yes | No | No | No | No | No |
+| Give the go-ahead | Yes (any owner) | Yes (any owner) | Own clients | No | No | No |
+| See a client's whole hub | Yes | Yes | Own clients | — | — | — |
+| Change setup content in a client's hub | Yes | Yes | Own clients | — | — | — |
+| Send messages, touch money, contacts or plans in a client's hub | No | No | No | — | — | — |
+| Pick the industry | Yes | Yes | Own clients | Yes | Yes | No |
+| Use / undo templates | In the hub | In the hub | In the hub | Yes | Yes | No |
+| Confirm an HSN/SAC code, mark a Company Brain draft checked | No | No | No | Yes | No | No |
+
+- **Super admins** are the numbers in the new setting `SUPERADMIN_PHONES` (comma-separated, like `ADMIN_PHONES`).
+  **Admins** are `ADMIN_PHONES`. If `SUPERADMIN_PHONES` is empty, every admin is a super admin, so nothing changes on the
+  day this is deployed. Super admin numbers should also be in `ADMIN_PHONES`.
+- **Coaches** are added inside OwnerDesk (Admin → Coaches), not in a setting. A number already in an owner's team
+  can't be a coach.
+- Nobody can log in as the owner. A coach or admin looks at the hub with their own login; every change is logged with
+  their name.
+
+---
+
+## 3. The content
+
+- **53 industries × 19 features = 1,005 templates** (Alcohol and Funeral have no Win-Back). 319 offers, 277 FAQs, 266
+  SOP titles, 185 quotation items, 266 post ideas, 263 lead ideas, 120 compliance items, 109 key-person questions.
+- All of it is **AI-drafted** and starts as **Draft**. Owners see an industry only after a super admin reads its
+  preview and presses Make live.
+- **Alcohol, Funeral, Immigration, Aerospace, Oil & Gas** can't go live until the super admin types **the name of the
+  person who checked them** (someone who knows the law or the trade). Alcohol and Funeral have no offers, no sale or
+  festival posts, and no Win-Back. Immigration never promises a visa or quotes success rates. Certifications and
+  approvals are always blanks, never claimed.
+- What only the owner knows is a blank like `[add your lead time]`, shown highlighted. **Blanks are never put into
+  anything the AI reads** (Knowledge Hub, brand kit, inquiry questions, call checklist, lead response). The website, the
+  lead magnet, quotation terms and Company Brain drafts **refuse to publish or save with a blank left in**.
+- Placeholders `{business_name}`, `{city}`, `{phone}`, `{email}`, `{website}`, `{offer}` are filled from the owner's
+  Knowledge Hub when the template is shown.
+- **GST rates are suggestions** (146 items at 18%, 17 at 5%, 3 at 3%, 19 at 0%), using the GST 2.0 slabs from
+  September 2025. Liquor is shown as outside GST (state excise and VAT). Funeral services are shown as exempt.
+  **A CA should check the HSN/SAC codes and rates before the industries go live.** Owners must confirm each code anyway.
+
+---
+
+## 4. Safety rules, and where they are enforced
+
+| Rule | Where |
+|---|---|
+| Owner can't unlock their own templates | `templates_engine.set_go_ahead` is only called from `/api/coach/...`; the owner's industry change re-locks |
+| Coach sees only their clients | `backoffice.can_see` / `client_filter` on every coach call and on entering a hub |
+| In a client's hub, only setup content can change | `backoffice.guard_write`, run inside `security.current_user` for every request; allow-list `VIEW_WRITE_ALLOW`, everything else 403 |
+| Every coach/admin change is logged, owner told | `backoffice.audit` + `notify_owner_once` (one notice a day) |
+| Templates never overwrite | each applier in `template_features.py` fills empty fields only and stores before/after for undo; undo only if unchanged since |
+| HSN/SAC confirmed by the owner only | `routers/templates.py` `_check_confirm`; GST quotations and invoices check in `check_lines` |
+| Drafts unused by the AI until checked | `company_brain` skips `draft: true`; `/brain-docs/{id}/checked` is owner-only, refuses blanks |
+| Blanks never published | `hub.publish_site`, `program.publish_magnet`, `desk._no_blanks` |
+| Special industries need a named reviewer | `templates_engine.set_live` |
+| A stray view cookie on an owner's browser does nothing | `backoffice.view_target` checks the person's own level first |
+
+---
+
+## 5. Tests
+
+- **Backend: 892 pass, 6 fail.** New: `tests/test_v25_roles.py` (7) and `tests/test_v25_templates.py` (26): roles, coach scope,
+  view mode allow-list, go-ahead, plan locks, each feature's use and undo, blanks, HSN confirmation, drafts, staff
+  can't use, special-industry review, all 53 industries have content for every feature and business model.
+- The 6 that fail also fail **on the clean v2.4 code**, because they depend on the date (4 in `test_agents.py`, 1 in
+  `test_reputation.py`, and `test_event_demos.py`, which fails late in the month). They were not changed.
+- **Screens: `qa/screens_v25.py` — 41 of 41 checks pass**, 25 screenshots (desktop 1366 px and phone 390 px), no page
+  errors, nothing scrolls sideways. It walks: owner picks → admin can't edit → super admin makes live and edits a
+  template → coach gives the go-ahead, opens the hub, uses templates, is refused money/contacts/plans/publishing →
+  owner sees the notice, the note and the change log, confirms an HSN code, undoes the coach's website change.
+
+How to run them:
+
+```bash
+cd backend
+timeout 1500 python3 -m pytest -q -p no:cacheprovider tests/
+export APP_ENV=development APP_URL=http://localhost:8000 DB_NAME=qa25 AI_PROVIDER=mock RUN_SCHEDULER=false \
+  ADMIN_PHONES=+919999900000,+919999900001 SUPERADMIN_PHONES=+919999900000
+python3 ../qa/seed_v25.py                       # empties qa25 and seeds invented owners, a coach, the admins
+uvicorn app.main:app --port 8000 &
+cd .. && (cd frontend && npm run build) && QA_DB=qa25 python3 qa/screens_v25.py /tmp/shots25
+```
+
+---
+
+## 6. Not tested yet
+
+- **The content has not been read by a person.** A super admin should read each industry's preview before Make live.
+- **GST codes and rates** have not been checked by a CA.
+- The five special industries have not had their legal or trade review.
+- The real AI's use of the template wording (inquiry questions, call checklist, reminder wording) — only the test writer.
+- Many coaches and thousands of owners: the coach list shows the 100 most recently active; the waiting list 500.
+- Real phones (only Chromium at phone size).
+
+---
+
+## 7. Decisions for Harsh
+
+1. **Admins (developer team) can open any owner's hub and see everything**, like coaches do for their clients. That
+   follows "admin = everything except prices, plans, payments, free access". If the developer team should not see
+   owners' money and customers, say so and admins can be limited to the template library.
+2. **Managers can pick the industry and use templates**, like the owner ("owner and managers use templates"). Only the
+   owner confirms HSN codes and Company Brain drafts.
+3. "Load the ready templates for them" skips **Win-Back and the compliance calendar**, because those need the owner's
+   own choices (the offer, which licences apply and their dates). The owner does those two.
+4. The v2.3 setup keeps **Lead Response, Win-Back and Company Brain switched off**. Their templates say "switched off"
+   until they are switched on in Admin → Features & plans.
+
+---
+
+## 8. Changes outside the new files
+
+- `security.py`: `require_superadmin`; `current_user` runs the view-mode write guard.
+- `context.py`: `get_ctx` returns the client's hub when a coach or admin is looking at it (`ctx.viewer`).
+- `auth.py` `/me`: `level`, `viewing`. Admin prices/plans/payments/commissions calls now need a super admin.
+- `keyperson.py`: returns the industry starter questions.
+- Hooks that read template data: payment reminder wording, inquiry questions (proposal fallback and AI prompt), call
+  checklist, HSN on invoice PDFs, new lead-idea channels.
+- New collections: `coaches`, `coach_clients`, `coach_notes`, `audit_log`, `template_uses`, `template_edits`,
+  `industry_status`, `industries`, `template_suggestions`. Indexes are made on start.
+- The new change log is at `GET /api/admin/changes` (not `/api/admin/audit`, which is the v2.3 Engine Audit).

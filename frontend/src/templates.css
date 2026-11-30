@@ -1,0 +1,57 @@
+/* v2.5: industry templates, coach view, saved items */
+.tp-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 14px; margin: 0 0 14px;
+  border: 1px dashed var(--hairline); border-radius: var(--radius-card); }
+.tp-card { border: 1px solid var(--teal-line); background: var(--teal-wash); border-radius: var(--radius-card); padding: 14px 18px; margin: 0 0 16px; display: grid; gap: 12px; }
+.tp-card.used { border-color: var(--hairline); background: transparent; }
+.tp-card .kicker { color: var(--teal); }
+.tp-card.used .kicker { color: var(--ivory-70); }
+.tp-head { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; }
+.tp-head .kicker { grid-column: 1 / -1; }
+.tp-head p { margin: 0; }
+.tp-body { display: grid; gap: 14px; border-top: 1px solid var(--hairline); padding-top: 14px; }
+.tp-body p { margin: 0; }
+.tp-note { color: var(--gold-light); }
+.tp-preview { background: var(--bg); border: 1px solid var(--hairline); border-radius: var(--radius-input); padding: 14px 16px; max-height: 460px; overflow: auto; font-size: 14px; line-height: 1.5; }
+.tp-blank { background: var(--gold-wash); color: var(--gold-light); border-radius: 4px; padding: 0 3px; }
+.tp-dl { display: grid; grid-template-columns: minmax(110px, 180px) 1fr; gap: 8px 16px; margin: 0; }
+.tp-dl dt { font: 500 11px/1.6 var(--body); text-transform: uppercase; letter-spacing: .1em; color: var(--ivory-70); }
+.tp-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.tp-dl .tp-dl { grid-template-columns: minmax(90px, 140px) 1fr; }
+.tp-list { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.tp-rows { display: grid; gap: 6px; }
+.tp-row { border-left: 2px solid var(--hairline); padding: 2px 0 2px 10px; }
+.tp-main { font-weight: 700; }
+.tp-sub { color: var(--ivory-70); }
+.tp-check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 14px; line-height: 1.4; }
+.tp-check input { margin-top: 3px; accent-color: var(--gold); }
+.tp-date { display: grid; grid-template-columns: 1fr 170px; gap: 10px; align-items: center; }
+.tp-view { position: sticky; top: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 18px; margin: 0 0 18px;
+  background: #1b2a27; border: 1px solid var(--teal-line); border-radius: var(--radius-card); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.tp-view .kicker { color: var(--teal); }
+.tp-view p { margin: 4px 0 0; }
+.tp-item { display: grid; grid-template-columns: minmax(0, 1fr) 84px 110px 90px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--hairline); }
+.tp-item .form-err { grid-column: 1 / -1; margin: 0; }
+.tp-item-state { white-space: nowrap; grid-column: 1 / 3; }
+.tp-item > .row { grid-column: 3 / -1; justify-content: flex-end; flex-wrap: nowrap; }
+.tp-item > .btn { justify-self: start; }
+.tp-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.tp-stats > div { border: 1px solid var(--hairline); border-radius: var(--radius-input); padding: 10px 12px; display: grid; gap: 4px; }
+.tp-stats b { font-size: 18px; }
+.tp-edit { display: grid; gap: 10px; }
+.tp-edit-group { border-left: 2px solid var(--hairline); padding-left: 12px; display: grid; gap: 10px; }
+.tp-edit-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; }
+.tp-feature { border: 1px solid var(--hairline); border-radius: var(--radius-card); padding: 14px 16px; display: grid; gap: 10px; }
+.tp-feature > .row { align-items: center; }
+.tp-search { display: flex; gap: 10px; flex-wrap: wrap; }
+.tp-search .input { flex: 1; min-width: 200px; }
+@media (max-width: 900px) {
+  .tp-head { grid-template-columns: 1fr; }
+  .tp-dl, .tp-dl .tp-dl { grid-template-columns: 1fr; gap: 2px; }
+  .tp-dl dd { margin-bottom: 8px; }
+  .tp-date { grid-template-columns: 1fr; }
+  .tp-view { flex-direction: column; align-items: stretch; position: static; }
+  .tp-item { grid-template-columns: 1fr 1fr; }
+  .tp-item > input:first-child { grid-column: 1 / -1; }
+  .tp-item > .row, .tp-item-state { grid-column: 1 / -1; }
+  .tp-item > .row { justify-content: flex-start; flex-wrap: wrap; }
+}

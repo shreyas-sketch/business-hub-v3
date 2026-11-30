@@ -354,6 +354,10 @@ async def publish_site(ctx: Ctx = Depends(owner_ctx)):
     b = await db().businesses.find_one({"owner_id": user["_id"]}) or {}
     if not wa_digits(b.get("whatsapp", "")):
         raise HTTPException(400, "Add your WhatsApp number so customers can reach you")
+    from ..template_features import blanks_in   # v2.5: a page made from a template goes live only once its blanks are filled
+    left = sorted(set(blanks_in(site.get("content") or {})))
+    if left:
+        raise HTTPException(400, f"Fill the blanks on your page first: {', '.join(left[:3])}{' …' if len(left) > 3 else ''}")
     first_time = not site.get("first_live_at")
     await db().sites.update_one({"_id": site["_id"]}, {"$set": {"status": "live", "published_at": now(),
                                                                 **({"first_live_at": now()} if first_time else {})}})

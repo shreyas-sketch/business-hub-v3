@@ -53,6 +53,9 @@ class Settings:
     # Demo numbers for a test deployment: their login code is shown on screen instead of being sent. Anyone who
     # knows one of these numbers can log in as it, so keep this blank once real owners use the hub.
     demo_phones: tuple = tuple(_demo_phone(p) for p in os.getenv("DEMO_PHONES", "").split(",") if p.strip())
+    # v2.5: the product's owners. Everything, including prices, plans, payments and free access. Left empty, every
+    # ADMIN_PHONES number is a super admin (so nothing changes until it is set). ADMIN_PHONES is then the backend team.
+    superadmin_phones: tuple = tuple(_demo_phone(p) for p in os.getenv("SUPERADMIN_PHONES", "").split(",") if p.strip())
 
     # Login and abuse limits
     otp_country_codes: tuple = tuple(c.strip().lstrip("+") for c in os.getenv("OTP_COUNTRY_CODES", "91").split(",") if c.strip())

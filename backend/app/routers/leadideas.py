@@ -56,6 +56,15 @@ CHANNELS = {
     "doctor_referrals": ("Referrals from doctors and chemists nearby", None, None, ("clinic",)),
     "health_camp":    ("A free check-up camp with a housing society or office", None, None, ("clinic",)),
     "corporate_orders": ("Corporate and bulk orders for festivals", None, None, ("food", "trading")),
+    # v2.5: used by the industry templates only (no business type, so the AI ideas never pick them)
+    "tenders": ("Government and company tenders", None, None, ()),
+    "dealer_network": ("A dealer or reseller network", None, None, ()),
+    "marketplaces": ("Selling on online marketplaces", None, None, ()),
+    "institution_tieups": ("Tie-ups with schools, offices and housing societies", None, None, ()),
+    "partner_referrals": ("Referrals from partners who serve the same customers", None, None, ()),
+    "workshops": ("A free workshop, demo or webinar", None, None, ()),
+    "video_content": ("Short videos that answer customers' questions", "social_media", "/social", ()),
+    "find_customers": ("Businesses near you that fit, from Google Maps", "prospects", "/prospects", ()),
 }
 
 

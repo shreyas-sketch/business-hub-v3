@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { api, day, upload } from "../api.js";
 import { Busy, Field, FormError, Sheet, canAct, useHub, useLoad } from "../ui.jsx";
-import { Empty, Loading, Tabs } from "../v2.jsx";
+import { Empty, Loading, Pill, Tabs } from "../v2.jsx";
+import { BrainDraft } from "../templates.jsx";
 import "./growth.css";
 
 const ACCEPT = ".pdf,.docx,.xlsx,.xlsm,.csv,.txt,.md";
@@ -110,6 +111,7 @@ function Ask({ empty }) {
 export default function CompanyBrain() {
   const { me, toast } = useHub();
   const [data, reload] = useLoad("/brain-docs");
+  const [open, setOpen] = useState(null);   // v2.5: a template draft being read and checked
   const editor = canAct(me, "manager");
   const docs = data?.docs || [];
   const title = docs.length ? <>Your AI staff answer from <em>your</em> documents.</> : <>Teach your AI staff your <em>business</em>.</>;
@@ -130,8 +132,11 @@ export default function CompanyBrain() {
             <table className="t cards">
               <thead><tr><th>Document</th><th>What it is</th><th>Size</th><th>Added</th>{editor && <th />}</tr></thead>
               <tbody>{docs.map((d) => (
-                <tr key={d.id}>
-                  <td><b style={{ overflowWrap: "anywhere" }}>{d.title}</b>{d.filename && d.filename !== d.title && <div className="small muted" style={{ overflowWrap: "anywhere" }}>{d.filename}</div>}</td>
+                <React.Fragment key={d.id}>
+                <tr>
+                  <td><b style={{ overflowWrap: "anywhere" }}>{d.title}</b>{d.draft && <> <Pill kind="warn">Draft: not used yet</Pill></>}
+                    {d.filename && d.filename !== d.title && <div className="small muted" style={{ overflowWrap: "anywhere" }}>{d.filename}</div>}
+                    {d.draft && editor && <div><button className="btn sm" style={{ marginTop: 6 }} onClick={() => setOpen(open === d.id ? null : d.id)}>{open === d.id ? "Close" : "Read and check"}</button></div>}</td>
                   <td data-l="What it is" className="small">{data.kinds[d.kind] || "Other"}</td>
                   <td data-l="Size" className="small muted">{words(d.chars)}{d.passages ? ` · ${d.passages} ${d.passages === 1 ? "passage" : "passages"}` : ""}</td>
                   <td data-l="Added" className="small muted">{day(d.created_at)}</td>
@@ -144,6 +149,8 @@ export default function CompanyBrain() {
                     }}>Delete</Busy></td>
                   )}
                 </tr>
+                {open === d.id && d.draft && <tr><td colSpan={editor ? 5 : 4}><BrainDraft doc={d} onDone={() => { setOpen(null); reload(); }} /></td></tr>}
+                </React.Fragment>
               ))}</tbody>
             </table>
           )}

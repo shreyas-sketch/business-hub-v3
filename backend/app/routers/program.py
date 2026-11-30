@@ -218,6 +218,10 @@ async def publish_magnet(body: PublishIn, ctx: Ctx = Depends(feature("lead_magne
     site = await _site_for(ctx.ws)
     if body.published and not (site and site.get("status") == "live"):
         raise HTTPException(400, "Publish your website first — the guide lives on it.")
+    from ..template_features import blanks_in
+    left = sorted(set(blanks_in(g.get("content") or {}))) if body.published else []
+    if left:
+        raise HTTPException(400, f"Fill the blanks in the guide first: {', '.join(left[:3])}")
     await db().lead_magnets.update_one({"_id": ctx.ws}, {"$set": {"published": body.published, "published_at": now() if body.published else None}})
     if body.published:
         await track("lead_magnet_live", ctx.ws)

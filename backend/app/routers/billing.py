@@ -16,7 +16,7 @@ from .. import plans
 from ..config import settings
 from ..context import Ctx, owner_ctx
 from ..db import db, now, public
-from ..security import rate_limit, require_admin
+from ..security import rate_limit, require_admin, require_superadmin
 from ..services import new_id, notify, track
 
 router = APIRouter(prefix="/api")
@@ -375,7 +375,7 @@ COMMISSION_STATUSES = ("pending", "approved", "paid", "void")
 PAYMENT_STATUSES = ("created", "paid", "refunded")
 
 
-@router.get("/admin/commissions", dependencies=[Depends(require_admin)])
+@router.get("/admin/commissions", dependencies=[Depends(require_superadmin)])
 async def admin_commissions(status: str = ""):
     q = {"status": status} if status in COMMISSION_STATUSES else {}
     items = [c async for c in db().commissions.find(q).sort("created_at", -1).limit(500)]
@@ -408,7 +408,7 @@ class VoidIn(BaseModel):
 
 
 @router.post("/admin/commissions/approve")
-async def approve_commissions(body: IdsIn, admin: dict = Depends(require_admin)):
+async def approve_commissions(body: IdsIn, admin: dict = Depends(require_superadmin)):
     approved, skipped = [], []
     for cid in dict.fromkeys(str(i)[:80] for i in body.ids):
         at = now()
@@ -432,7 +432,7 @@ async def approve_commissions(body: IdsIn, admin: dict = Depends(require_admin))
 
 
 @router.post("/admin/commissions/mark-paid")
-async def mark_commissions_paid(body: MarkPaidIn, admin: dict = Depends(require_admin)):
+async def mark_commissions_paid(body: MarkPaidIn, admin: dict = Depends(require_superadmin)):
     reference = body.reference.strip()
     if len(reference) < 3:
         raise HTTPException(400, "Enter the UPI or bank reference (UTR)")
@@ -453,7 +453,7 @@ async def mark_commissions_paid(body: MarkPaidIn, admin: dict = Depends(require_
 
 
 @router.post("/admin/commissions/{commission_id}/void")
-async def void_commission(commission_id: str, body: VoidIn | None = None, admin: dict = Depends(require_admin)):
+async def void_commission(commission_id: str, body: VoidIn | None = None, admin: dict = Depends(require_superadmin)):
     r = await db().commissions.update_one({"_id": commission_id[:80], "status": {"$in": ["pending", "approved"]}},
                                           {"$set": {"status": "void", "void_reason": (body.reason.strip() if body else "") or "voided by admin",
                                                     "voided_at": now(), "voided_by": admin["_id"]}})
@@ -469,7 +469,7 @@ def _days(days: int, default: int = 30) -> int:
     return max(1, min(days or default, 3650))
 
 
-@router.get("/admin/payments", dependencies=[Depends(require_admin)])
+@router.get("/admin/payments", dependencies=[Depends(require_superadmin)])
 async def admin_payments(status: str = "", days: int = 30):
     q: dict = {"created_at": {"$gte": now() - timedelta(days=_days(days))}}
     if status in PAYMENT_STATUSES:
@@ -481,7 +481,7 @@ async def admin_payments(status: str = "", days: int = 30):
     return [{**_payment_view(p), "business": names.get(p["user_id"]) or "—", "phone": phones.get(p["user_id"])} for p in items]
 
 
-@router.get("/admin/revenue", dependencies=[Depends(require_admin)])
+@router.get("/admin/revenue", dependencies=[Depends(require_superadmin)])
 async def admin_revenue(days: int = 30):
     days = _days(days)
     at = now()
