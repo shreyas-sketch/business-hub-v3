@@ -255,9 +255,12 @@ function Shell({ me, children }) {
     return () => { document.removeEventListener("mousedown", click); window.removeEventListener("keydown", esc); };
   }, [account]);
   const logout = async () => { await api("/auth/logout", { method: "POST" }); window.location.href = "/"; };
-  const who = me.workspace.is_team ? `${me.user.name || "Team"} · ${me.workspace.role}`
+  // v2.5: a coach's own login, and a coach or the team looking at a client's hub, say so
+  const who = me.viewing ? `${me.viewing.as === "coach" ? "Coach" : "OwnerDesk team"} view`
+    : me.user.role === "coach" ? `${me.user.name || "Coach"} · coach`
+    : me.workspace.is_team ? `${me.user.name || "Team"} · ${me.workspace.role}`
     : me.event ? `Event access${me.event.day ? ` · Day ${me.event.day}` : ""}` : me.user.plan_name;
-  const name = me.business_name || "Your business";
+  const name = me.user.role === "coach" ? "OwnerDesk coach" : me.business_name || "Your business";
   const initials = (me.user.name || name).trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "AH";
   const runsPct = Math.min(100, (me.runs.left / Math.max(me.runs.allowance + me.runs.bonus, 1)) * 100);
   const can = (key) => pages.some((p) => p.key === key && !p.locked);
