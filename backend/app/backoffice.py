@@ -175,9 +175,17 @@ async def guard_write(user: dict, request: Request) -> None:
         raise HTTPException(403, {"code": "view_only", "message": "While you look at a client's hub you can change their setup only "
                                                                   "(website text, Knowledge Hub, brand kit, SOPs, pipeline stages, quotation items, "
                                                                   "templates). The owner does the rest."})
+    # Logged and told only once the change has gone through (record_view_change, run by the middleware in main.py):
+    # a change that is refused or fails must not show up in the owner's log as "Changed …".
+    request.state.view_change = {"user": user, "lvl": lvl, "owner_id": owner["_id"], "method": request.method, "path": path}
+
+
+async def record_view_change(pending: dict) -> None:
+    """After a successful setup change in a client's hub: the change log line and the owner's notice."""
+    user, lvl, owner_id, path = pending["user"], pending["lvl"], pending["owner_id"], pending["path"]
     if not path.startswith("/api/templates/"):      # template use, undo and the industry write their own clearer line
-        await audit(user, lvl, owner["_id"], "change", {"method": request.method, "path": path})
-    await notify_owner_once(owner["_id"], user, lvl)
+        await audit(user, lvl, owner_id, "change", {"method": pending["method"], "path": path})
+    await notify_owner_once(owner_id, user, lvl)
 
 
 # ───────────────────────── the log ─────────────────────────
@@ -191,8 +199,9 @@ async def notify_owner_once(owner_id: str, by: dict, lvl: str | None) -> None:
     """One notice a day to the owner, so changes by a coach never happen silently."""
     from .agents.rhythm import today_ist
     key = f"coachchange:{owner_id}:{by['_id']}:{today_ist().isoformat()}"
+    # "Your coach Priya …" reads well; the team's names are in the change log ("The OwnerDesk team Invented …" didn't)
+    name = (by.get("name") or "").split(" ")[0] if lvl == "coach" else ""
     who = "Your coach" if lvl == "coach" else "The OwnerDesk team"
-    name = (by.get("name") or "").split(" ")[0]
     text = f"{who}{' ' + name if name else ''} made changes in your hub today. See them on the Industry templates page."
     try:
         await db().notices.insert_one({"_id": key, "user_id": owner_id, "text": text, "read": False, "at": now()})

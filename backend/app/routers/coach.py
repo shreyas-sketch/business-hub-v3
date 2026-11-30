@@ -100,6 +100,14 @@ async def clients(q: str = "", user: dict = Depends(staff_user)):
     lvl = user["_level"]
     if bo.at_least(lvl, "admin"):
         filt: dict = {"team_of": None, "role": {"$ne": "admin"}}
+        # coaches log in like owners; one without a business of their own isn't an owner's hub to list
+        coach_phones = [c["phone"] async for c in db().coaches.find({"active": True}, {"phone": 1})]
+        if coach_phones:
+            coach_ids = [u["_id"] async for u in db().users.find({"phone": {"$in": coach_phones}, "team_of": None}, {"_id": 1})]
+            with_biz = {b["owner_id"] async for b in db().businesses.find({"owner_id": {"$in": coach_ids}, "name": {"$nin": [None, ""]}}, {"owner_id": 1})}
+            hide = [i for i in coach_ids if i not in with_biz]
+            if hide:
+                filt["_id"] = {"$nin": hide}
     else:
         coach = await bo.coach_for(user)
         filt = await bo.client_filter(coach)
