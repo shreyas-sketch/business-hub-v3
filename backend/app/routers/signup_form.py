@@ -1,9 +1,9 @@
 """
-v2.5 sign-up form: the 13 questions a new owner answers right after signing up (on the welcome call before the Business AI
-one-day event). Their coach uses the answers to prepare a blueprint for the business; coaches and the OwnerDesk team can
-download the answers as a PDF from the client's page.
+v2.5 sign-up form: the 13 questions a new owner answers after signing up and filling in their business info (on the welcome
+call before the Business AI one-day event). Their coach uses the answers to prepare a blueprint for the business. Only coaches
+and the OwnerDesk team download the answers as a PDF (from the client's page) and share it with the client; the owner can't.
 
-The wording is the approved on-screen wording ("OwnerDesk Sign-up Form: On-Screen Wording", Dec 9, 2026).
+The wording is the on-screen wording approved by Akshat ("OwnerDesk Sign-up Form: On-Screen Wording", Dec 9, 2026).
 
 Owner:  GET  /api/signup-form          the questions, their answers so far, whether it's done
         POST /api/signup-form          {answers}  every question answered; question 13 exactly two picks
