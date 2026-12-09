@@ -35,9 +35,13 @@ def image_type(data: bytes) -> str | None:
     return None
 
 
-def queries_for(content: dict, business: dict) -> list[str]:
-    """The AI's search terms, else a short version of what the business does."""
+def queries_for(content: dict, business: dict, niche: str = "") -> list[str]:
+    """The AI's search terms, else the niche's own (every industry its own pictures), else a short version of what the
+    business does."""
+    from .site_looks import NICHE_PHOTOS
     qs = [q.strip()[:60] for q in (content.get("photo_queries") or []) if isinstance(q, str) and q.strip()]
+    if not qs and niche and niche != "other" and niche in NICHE_PHOTOS:
+        qs = list(NICHE_PHOTOS[niche])
     if not qs:
         what = re.sub(r"[^A-Za-z ]+", " ", business.get("industry", "") or "").split()
         words = [w for w in what if w.lower() not in {"and", "with", "our", "own", "for", "the", "in", "of", "we", "a"}][:4]
@@ -79,12 +83,12 @@ async def _search(query: str, n: int) -> list[dict] | None:
     return photos
 
 
-async def stock_for(content: dict, business: dict) -> dict:
+async def stock_for(content: dict, business: dict, niche: str = "") -> dict:
     """{"hero", "gallery", "offers"} from at most two searches. Empty when no key or nothing was found; None when a search
     couldn't be made, so the website is tried again later."""
     if not settings.pexels_api_key:
         return {}
-    qs = queries_for(content, business)
+    qs = queries_for(content, business, niche)
     results = await asyncio.gather(*[_search(q, 12 if i == 0 else 8) for i, q in enumerate(qs)])
     if any(batch is None for batch in results):
         return None
@@ -102,30 +106,45 @@ async def stock_for(content: dict, business: dict) -> dict:
             "offers": {name: rest[(i + GALLERY_MAX) % len(rest)] if rest else pool[0] for i, name in enumerate(offers)}}
 
 
-def merge(current: dict | None, stock: dict) -> dict:
+def merge(current: dict | None, stock: dict, niche: str = "") -> dict:
     """New stock photos never replace what the owner uploaded."""
     cur = current or {}
     hero = cur.get("hero") if (cur.get("hero") or {}).get("kind") == "upload" else stock.get("hero")
     uploads = [p for p in cur.get("gallery", []) if p.get("kind") == "upload"]
     gallery = (uploads + [p for p in stock.get("gallery", []) if p is not hero])[:GALLERY_MAX]
-    return {"hero": hero, "gallery": gallery, "offers": stock.get("offers", {}), "stock_checked_at": now()}
+    return {"hero": hero, "gallery": gallery, "offers": stock.get("offers", {}), "stock_checked_at": now(), "niche": niche}
+
+
+async def with_industry(site: dict, business: dict) -> dict:
+    """The business with the industry its coach set (templates), which the page's design and pictures follow."""
+    if "template_industry" in (business or {}):
+        return business
+    owner = await db().users.find_one({"_id": site.get("owner_id")}, {"template": 1}) or {}
+    return {**(business or {}), "template_industry": (owner.get("template") or {}).get("industry") or ""}
 
 
 async def refresh_stock(site: dict, business: dict) -> dict | None:
     """The site's new photos; None when Pexels couldn't be asked just now (the site is left as it was, unmarked, so the next
     visit tries again)."""
-    stock = await stock_for(site.get("content", {}), business)
+    from .site_looks import niche_for
+    business = await with_industry(site, business)
+    niche = niche_for(site, business)
+    stock = await stock_for(site.get("content", {}), business, niche)
     if stock is None:
         return None
-    photos = merge(site.get("photos"), stock)
+    photos = merge(site.get("photos"), stock, niche)
     await db().sites.update_one({"_id": site["_id"]}, {"$set": {"photos": photos}})
     return photos
 
 
 def fill_later(site: dict, business: dict) -> None:
-    """Websites made before photos existed (or before the key was set) get stock photos on their next visit."""
-    checked = (site.get("photos") or {}).get("stock_checked_at")
-    if not settings.pexels_api_key or site["_id"] in _running or (checked and checked > now() - timedelta(days=1)):
+    """Websites made before photos existed (or before the key was set) get stock photos on their next visit, and a page whose
+    industry changed (the coach switched it) gets its new industry's pictures at once."""
+    from .site_looks import niche_for
+    ph = site.get("photos") or {}
+    checked = ph.get("stock_checked_at")
+    moved = bool(ph.get("niche")) and ph.get("niche") != niche_for(site, business)
+    if not settings.pexels_api_key or site["_id"] in _running or (checked and checked > now() - timedelta(days=1) and not moved):
         return
 
     async def run():

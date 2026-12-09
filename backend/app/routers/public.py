@@ -176,6 +176,8 @@ async def member_site(slug: str, request: Request, preview: int = 0, sent: int =
     site, owner, business = await _site_and_owner(slug, viewer, bool(preview))
     if not site:
         return not_found()
+    # the page's design and pictures follow the industry the coach set (templates), when there is one
+    business = {**(business or {}), "template_industry": ((owner or {}).get("template") or {}).get("industry") or ""}
     if not preview:
         await db().sites.update_one({"_id": site["_id"]}, {"$inc": {"views": 1}})
         from .membership import record_view; await record_view(site)  # noqa: E702  daily views for the funnel and dashboard

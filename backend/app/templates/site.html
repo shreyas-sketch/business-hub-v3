@@ -420,6 +420,40 @@ body.look-launch{background:var(--soft)}
 .look-launch .promises ul{gap:12px}
 .look-launch .promises li,.look-launch .promises li+li{background:#fff;border:2px solid var(--k);border-radius:16px;padding:16px 18px;box-shadow:4px 4px 0 var(--k)}
 .look-launch .promises svg{color:var(--pt)}
+/* ═════════ every kind of business's own sections (site_looks.PAGE_PLAN) ═════════ */
+/* works: capabilities, a numbered grid with ruled cells; and the steps as a flow with arrows */
+.caps .lede{font-weight:600;color:var(--pt)}
+.capgrid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));border-top:2px solid var(--ink);border-left:1px solid var(--line)}
+.capgrid li{padding:28px 26px 32px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:grid;gap:10px;align-content:start;background:var(--page)}
+.capgrid .cn{font:700 13px/1 var(--head);letter-spacing:.12em;color:var(--pt)}
+.capgrid h3{font-size:21px}.capgrid p{color:var(--muted)}
+.how.flow{background:var(--soft)}
+.how.flow .steps{gap:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.how.flow .steps li{border-top:0;padding:26px 34px 26px 22px;position:relative;background:var(--page);border:1px solid var(--line);margin:0 -1px -1px 0}
+.how.flow .steps li:after{content:"";position:absolute;right:-9px;top:50%;width:16px;height:16px;transform:translateY(-50%) rotate(45deg);background:var(--page);border-top:1px solid var(--line);border-right:1px solid var(--line);z-index:1}
+.how.flow .steps li:last-child:after{display:none}
+.how.flow .steps li:before{content:counter(s,decimal-leading-zero);font:700 30px/1 var(--head);color:var(--p)}
+/* studios: a portfolio, large pictures first */
+.folio .foliogrid{display:grid;gap:14px;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:clamp(180px,22vw,300px)}
+.folio figure{margin:0;position:relative;overflow:hidden;border-radius:var(--r);grid-column:span 2}
+.folio figure:first-child{grid-column:span 4;grid-row:span 2}
+.folio figure:nth-child(4),.folio figure:nth-child(5){grid-column:span 3}
+.folio img{width:100%;height:100%;object-fit:cover;transition:transform .6s}
+.folio figure:hover img{transform:scale(1.04)}
+/* clinics, salons, food: a visit card */
+.visit .vcard{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(24px,5vw,64px);align-items:center;padding:clamp(28px,5vw,56px);border-radius:var(--r);background:var(--soft);border:1px solid var(--line)}
+.visit .vcard>div{display:grid;gap:16px;align-content:start}
+.visit .vsteps{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:v}
+.visit .vsteps li{counter-increment:v;display:grid;gap:4px;padding:16px 18px 16px 58px;position:relative;background:var(--page);border-radius:calc(var(--r) * .7)}
+.visit .vsteps li:before{content:counter(v);position:absolute;left:16px;top:14px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--p);color:var(--on-p);font-weight:700;font-size:14px}
+.visit .vsteps span{color:var(--muted);font-size:15px}
+@media (max-width:760px){
+  .visit .vcard{grid-template-columns:1fr}
+  .folio .foliogrid{grid-template-columns:1fr 1fr;grid-auto-rows:170px}
+  .folio figure,.folio figure:nth-child(4),.folio figure:nth-child(5){grid-column:span 1}
+  .folio figure:first-child{grid-column:span 2;grid-row:span 1}
+  .how.flow .steps li:after{display:none}
+}
 .pains .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:clamp(28px,5vw,64px);align-items:center}
 .strike{list-style:none;margin:28px 0 0;padding:0;display:grid;gap:12px}
 .strike li{position:relative;width:max-content;max-width:100%;font:700 clamp(21px,2.4vw,30px)/1.2 var(--head);transition:color .4s}
@@ -654,17 +688,27 @@ body.look-launch{background:var(--soft)}
 </div></section>
 {% endif %}
 
-{% if c.why %}<div class="promises"><div class="wrap"><ul style="--n:{{ [c.why|length, 3]|min }}">{% for w in c.why[:3] %}<li>{{ tick }}<span>{{ w.title }}</span></li>{% endfor %}</ul></div></div>{% endif %}
+{# ───────────── the sections below the first screen: each kind of business has its own (d.plan, site_looks.PAGE_PLAN), in
+   its own order, with its niche's own headings (d.t) ───────────── #}
+{% set t = d.t %}
+{% if c.why and "capabilities" not in d.plan %}<div class="promises"><div class="wrap"><ul style="--n:{{ [c.why|length, 3]|min }}">{% for w in c.why[:3] %}<li>{{ tick }}<span>{{ w.title }}</span></li>{% endfor %}</ul></div></div>{% endif %}
 {% if proof %}<div class="proofline"><div class="wrap"><p>{{ proof }}</p></div></div>{% endif %}
-{% set pains_on = c.pains and "launch" in (d.hero, d.finish) %}
-{% if pains_on %}<section class="pains" id="pains"><div class="wrap">
+{% set pains_on = c.pains and "pains" in d.plan %}
+
+{% set sec_pains %}{% if pains_on %}<section class="pains" id="pains"><div class="wrap">
   <div><h2>Sound familiar?</h2><ul class="strike">{% for x in c.pains[:4] %}<li>{{ x }}</li>{% endfor %}</ul></div>
   <div class="verdict">That's where <b>{{ name }}</b> comes in.{% if whatsapp_link %}<br><a class="btn pop" href="{{ whatsapp_link }}" target="_blank" rel="noopener"><span>Talk to us</span><span class="go" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>{% endif %}</div>
-</div></section>{% endif %}
+</div></section>{% endif %}{% endset %}
 
-{# ───────────── services: d.services, in the kind of business's words ───────────── #}
-{% if offers %}
-{% set head %}<div class="sec-head"><span class="kicker">{{ wd.k }}</span><h2>{{ wd.h }}</h2>{% if wd.l %}<p class="lede">{{ wd.l }}</p>{% endif %}</div>{% endset %}
+{# factories and works: what the plant can do, as a numbered grid, and what it supplies #}
+{% set sec_capabilities %}{% if c.why %}<section class="caps" id="capabilities"><div class="wrap">
+  <div class="sec-head"><span class="kicker">{{ t.why_h }}</span><h2>What we can do for you</h2>{% if offers %}<p class="lede">{{ offers|map(attribute="name")|list|join(" · ") }}</p>{% endif %}</div>
+  <ol class="capgrid">{% for w in c.why[:6] %}<li><span class="cn">{{ "%02d"|format(loop.index) }}</span><h3>{{ w.title }}</h3>{% if w.text %}<p>{{ w.text }}</p>{% endif %}</li>{% endfor %}</ol>
+</div></section>{% endif %}{% endset %}
+
+{# ───────────── services: d.services, in the niche's words ───────────── #}
+{% set head %}<div class="sec-head"><span class="kicker">{{ t.svc_k }}</span><h2>{{ t.svc_h }}</h2>{% if wd.l %}<p class="lede">{{ wd.l }}</p>{% endif %}</div>{% endset %}
+{% set sec_services %}{% if offers %}
 {% if d.services == "menu" %}
 <section id="services" class="plain"><div class="wrap"><div class="menu-card">
   {{ head }}
@@ -698,46 +742,65 @@ body.look-launch{background:var(--soft)}
   <div class="board">{% for o in offers %}{% set op = photos.offers.get(o.name) %}<article class="row {% if op %}has-photo{% endif %}">{% if op %}<img src="{{ op.thumb or op.src }}" alt="" loading="lazy">{% endif %}<h3>{{ o.name }}</h3>{% if o.description %}<p>{{ o.description }}</p>{% endif %}<div class="end">{{ price(o) }}{{ ask(o) }}</div></article>{% endfor %}</div>
 </div></section>
 {% endif %}
-{% endif %}
+{% endif %}{% endset %}
 
-{% if ladder and ladder.levels %}<section id="ways" style="padding-top:0"><div class="wrap">
+{% set sec_ways %}{% if ladder and ladder.levels %}<section id="ways" style="padding-top:0"><div class="wrap">
   <div class="sec-head"><span class="kicker">Ways to work with us</span><h2>{{ ladder.heading or "Ways to work with us" }}</h2>{% if ladder.intro %}<p class="lede">{{ ladder.intro }}</p>{% endif %}</div>
   <div class="ladder">{% for l in ladder.levels %}<div class="card {% if loop.index == 2 %}mid{% endif %}"><span class="level">{{ l.level }}</span><h3>{{ l.name }}</h3>{% if l.for_whom %}<p>{{ l.for_whom }}</p>{% endif %}{% if l.includes %}<ul>{% for i in l.includes %}<li>{{ i }}</li>{% endfor %}</ul>{% endif %}{% if l.price %}<div class="lp">{{ l.price }}</div>{% endif %}{% if whatsapp_link %}<a class="btn {% if loop.index == 2 %}wa{% else %}ghost{% endif %} sm" href="{{ whatsapp_link }}?about={{ l.name|urlencode }}" target="_blank" rel="noopener">Ask about this</a>{% endif %}</div>{% endfor %}</div>
-</div></section>{% endif %}
+</div></section>{% endif %}{% endset %}
 
-{% if c.about %}<section class="about {% if not about_photo %}solo{% endif %}" id="about"><div class="wrap">
+{% set sec_about %}{% if c.about %}<section class="about {% if not about_photo %}solo{% endif %}" id="about"><div class="wrap">
   {% if about_photo %}<div class="pic"><img src="{{ about_photo.thumb or about_photo.src }}" alt="{{ about_photo.alt or name }}" loading="lazy"></div>{% endif %}
   <div class="text"><span class="kicker">About us</span><h2>About {{ name }}</h2><p>{{ c.about }}</p>
     <div class="sig"><span class="sig-mono" aria-hidden="true">{{ initial }}</span><span><b>{{ name }}</b>{% if city %}<br>{{ city }}{% endif %}</span></div></div>
-</div></section>{% endif %}
+</div></section>{% endif %}{% endset %}
 
-{% if guide %}<section style="padding-bottom:0"><div class="wrap"><div class="guide"><div><span class="kicker" style="color:inherit;opacity:.8">Free {{ 'download' if guide.slug else 'guide' }}</span><h2 style="margin-top:10px">{{ guide.title }}</h2><p>{{ guide.subtitle or guide.promise }}</p></div><a class="btn" href="{{ base }}/guide{% if guide.slug %}/{{ guide.slug }}{% endif %}">Get the free {{ 'download' if guide.slug else 'guide' }}</a></div></div></section>{% endif %}
+{% set sec_guide %}{% if guide %}<section style="padding-bottom:0"><div class="wrap"><div class="guide"><div><span class="kicker" style="color:inherit;opacity:.8">Free {{ 'download' if guide.slug else 'guide' }}</span><h2 style="margin-top:10px">{{ guide.title }}</h2><p>{{ guide.subtitle or guide.promise }}</p></div><a class="btn" href="{{ base }}/guide{% if guide.slug %}/{{ guide.slug }}{% endif %}">Get the free {{ 'download' if guide.slug else 'guide' }}</a></div></div></section>{% endif %}{% endset %}
 
-{% if why_more %}<section class="why"><div class="wrap">
-  <div class="sec-head"><span class="kicker">Why customers choose us</span><h2>What our customers value most</h2></div>
+{% set sec_why %}{% if why_more %}<section class="why"><div class="wrap">
+  <div class="sec-head"><span class="kicker">Why us</span><h2>{{ t.why_h }}</h2></div>
   <div class="cols">{% for w in c.why %}<div>{{ tick }}<h3>{{ w.title }}</h3>{% if w.text %}<p>{{ w.text }}</p>{% endif %}</div>{% endfor %}</div>
-</div></section>{% endif %}
+</div></section>{% endif %}{% endset %}
 
-{% if gallery_rest %}<section class="gallery"><div class="wrap">
-  <div class="sec-head"><span class="kicker">Our work</span><h2>A look at what we do</h2></div>
+{% set sec_gallery %}{% if gallery_rest %}<section class="gallery"><div class="wrap">
+  <div class="sec-head"><span class="kicker">Pictures</span><h2>{{ t.gal_h }}</h2></div>
   <div class="grid g{{ gallery_rest[:5]|length }}">{% for p in gallery_rest[:5] %}<figure><img src="{{ p.thumb or p.src }}" alt="{{ p.alt or name }}" loading="lazy">{% if p.kind == "stock" %}<a class="credit" href="{{ p.credit_url }}" target="_blank" rel="noopener">{{ p.credit }} / Pexels</a>{% endif %}</figure>{% endfor %}</div>
-</div></section>{% endif %}
+</div></section>{% endif %}{% endset %}
 
-{% if c.steps %}<section class="how"><div class="wrap">
-  <div class="sec-head"><span class="kicker">How it works</span><h2>{{ wd.steps }}</h2></div>
+{# studios: the pictures first and large, as a portfolio (a stock photo is never called their own work) #}
+{% set own_work = gallery_rest|selectattr("kind", "equalto", "upload")|list %}
+{% set sec_portfolio %}{% if gallery_rest %}<section class="gallery folio" id="work"><div class="wrap">
+  <div class="sec-head"><span class="kicker">{{ "Selected work" if own_work else "Pictures" }}</span><h2>{{ t.gal_h }}</h2></div>
+  <div class="foliogrid">{% for p in gallery_rest[:5] %}<figure><img src="{{ p.src }}" alt="{{ p.alt or name }}" loading="lazy">{% if p.kind == "stock" %}<a class="credit" href="{{ p.credit_url }}" target="_blank" rel="noopener">{{ p.credit }} / Pexels</a>{% endif %}</figure>{% endfor %}</div>
+</div></section>{% endif %}{% endset %}
+
+{% set sec_process %}{% if c.steps %}<section class="how {% if 'capabilities' in d.plan %}flow{% endif %}"><div class="wrap">
+  <div class="sec-head"><span class="kicker">How it works</span><h2>{{ t.steps_h }}</h2></div>
   <ol class="steps">{% for s in c.steps %}<li><h3>{{ s.title }}</h3><p>{{ s.text }}</p></li>{% endfor %}</ol>
-</div></section>{% endif %}
+</div></section>{% endif %}{% endset %}
 
-{% if c.faq %}<section class="faq" id="faq"><div class="wrap">
+{# clinics, salons and food places: a visit card — where, how to book, what happens first #}
+{% set sec_visit %}<section class="visit" id="visit"><div class="wrap"><div class="vcard">
+  <div><span class="kicker">{{ wd.card }}</span><h2>{% if city %}Visit us in {{ city }}{% else %}{{ t.steps_h }}{% endif %}</h2>
+    <p class="lede">Message us and we'll confirm a time{% if whatsapp_link %} on WhatsApp{% endif %}.</p>
+    <div class="ctas">{% if whatsapp_link %}<a class="btn wa" href="{{ whatsapp_link }}" target="_blank" rel="noopener">{{ wa_icon }}{{ wd.card }} on WhatsApp</a>{% endif %}<a class="btn ghost" href="#contact">Send a request</a></div></div>
+  {% if c.steps %}<ol class="vsteps">{% for s in c.steps[:3] %}<li><b>{{ s.title }}</b>{% if s.text %}<span>{{ s.text }}</span>{% endif %}</li>{% endfor %}</ol>
+  {% elif c.why %}<ul class="vsteps">{% for w in c.why[:3] %}<li><b>{{ w.title }}</b></li>{% endfor %}</ul>{% endif %}
+</div></div></section>{% endset %}
+
+{% set sec_faq %}{% if c.faq %}<section class="faq" id="faq"><div class="wrap">
   <div class="sec-head" style="margin:0"><span class="kicker">Questions</span><h2>Good to know before you call</h2><p class="lede">Something else? Ask us on WhatsApp or with the form below.</p></div>
   <div>{% for f in c.faq %}<details {% if loop.first %}open{% endif %}><summary>{{ f.q }}</summary><p>{{ f.a }}</p></details>{% endfor %}</div>
-</div></section>{% endif %}
+</div></section>{% endif %}{% endset %}
+
+{% for s in d.plan %}{% if s == "pains" %}{{ sec_pains }}{% elif s == "capabilities" %}{{ sec_capabilities }}{% elif s == "services" %}{{ sec_services }}{% elif s == "ways" %}{{ sec_ways }}{% elif s == "about" %}{{ sec_about }}{% elif s == "guide" %}{{ sec_guide }}{% elif s == "why" %}{{ sec_why }}{% elif s == "gallery" %}{{ sec_gallery }}{% elif s == "portfolio" %}{{ sec_portfolio }}{% elif s == "process" %}{{ sec_process }}{% elif s == "visit" %}{{ sec_visit }}{% elif s == "faq" %}{{ sec_faq }}{% endif %}
+{% endfor %}
 
 {% if d.finish == "care" %}{{ edge("wave", theme.soft) }}{% elif d.finish == "bazaar" %}{{ edge("scallop", theme.deep) }}{% endif %}
 <section class="contact" id="contact"><div class="wrap">
   <div>
     <span class="kicker" style="color:inherit;opacity:.8">Contact</span>
-    <h2 style="margin-top:12px">{{ wd.contact }}</h2>
+    <h2 style="margin-top:12px">{{ d.t.contact_h }}</h2>
     <p class="lede" style="margin-top:14px">Send a few details and {{ name }} replies{% if whatsapp_link %} on WhatsApp{% endif %} with a clear answer and a price.</p>
     <div class="ways">
       {% if whatsapp_link %}<a href="{{ whatsapp_link }}" target="_blank" rel="noopener">{{ wa_icon }}<span><small>Fastest</small><b>Chat on WhatsApp</b></span></a>{% endif %}

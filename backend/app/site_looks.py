@@ -127,6 +127,83 @@ NICHE_FIRST = {
     "other": ("dark", "centre"),
 }
 
+# every kind of business's own page: its sections in its own order (contact always closes the page). Factories open with
+# what the plant can do and end with a dispatch flow; studios open with a portfolio; clinics and food places get a visit card.
+PAGE_PLAN = {
+    "works": ("capabilities", "services", "process", "gallery", "about", "ways", "guide", "faq"),
+    "atelier": ("portfolio", "about", "services", "process", "why", "ways", "guide", "faq"),
+    "care": ("visit", "services", "why", "about", "ways", "guide", "faq"),        # the visit card carries the steps
+    "bazaar": ("services", "gallery", "why", "about", "visit", "ways", "guide", "faq"),
+    "launch": ("pains", "services", "process", "ways", "why", "about", "guide", "faq"),
+    "signboard": ("services", "why", "gallery", "process", "about", "ways", "guide", "faq"),
+}
+# every niche's own headings: (services kicker, services heading, pictures heading, why heading, steps heading, contact heading).
+# The pictures heading is a tagline, never "our factory": the pictures may be stock photos.
+NICHE_TEXT = {
+    "dental": ("Treatments", "Care for every smile", "Healthy smiles", "Why patients choose us", "Your visit, step by step", "Book a check-up"),
+    "clinic": ("Services", "Care we provide", "Care that puts you first", "Why patients trust us", "Your visit, step by step", "Book an appointment"),
+    "wellness": ("Therapies", "Ways we help you feel better", "Calm, unhurried care", "Why people come back", "Your first session", "Book a session"),
+    "salon_beauty": ("Services", "Looks, treatments and prices", "Looks we love", "Why clients return", "Your appointment", "Book your appointment"),
+    "restaurant_cafe": ("Our menu", "What we serve", "Good food, made fresh", "Why guests come back", "Ordering is simple", "Order, reserve or ask us"),
+    "bakery_sweets": ("Our menu", "Fresh from our kitchen", "Made fresh, every day", "Why families order from us", "Ordering is simple", "Place an order"),
+    "catering": ("Menus", "Menus for every occasion", "Food for every occasion", "Why hosts choose us", "Planning your event menu", "Plan your menu with us"),
+    "interiors": ("Services", "What we design and build", "Spaces and ideas", "How we work differently", "How a project runs", "Start your project"),
+    "architecture": ("Services", "What we design", "Spaces and ideas", "Our approach", "From brief to handover", "Discuss your project"),
+    "real_estate": ("Properties", "What's available", "Places to call home", "Why buyers trust us", "Buying with us", "Book a site visit"),
+    "fashion_jewellery": ("Collections", "What we make", "Pieces and looks", "Why customers choose us", "Ordering with us", "Ask about a piece"),
+    "photography_events": ("Packages", "What we shoot and plan", "Moments and stories", "Why clients book us", "From booking to delivery", "Check your date"),
+    "wedding": ("Services", "For your big day", "Moments and celebrations", "Why couples choose us", "Planning together", "Check your date"),
+    "coaching_education": ("Programmes", "Courses and programmes", "Learning that sticks", "Why students choose us", "How you start", "Book a free call"),
+    "fitness_yoga": ("Programmes", "Classes and plans", "Stronger every week", "Why members stay", "How you start", "Book a trial session"),
+    "d2c_brand": ("Products", "Shop the range", "Made with care", "Why customers love us", "How ordering works", "Order or ask us"),
+    "agency_marketing": ("Services", "What we do for brands", "Ideas and campaigns", "Why clients stay", "How we work with you", "Let's talk about your goals"),
+    "travel": ("Trips", "Trips and packages", "Places worth the trip", "Why travellers choose us", "Planning your trip", "Plan your trip"),
+    "it_software": ("Services", "What we build and run", "Built to work", "Why teams choose us", "From brief to launch", "Tell us what you need built"),
+    "design_studio": ("Services", "Design for brands and businesses","Ideas and craft", "How we work differently", "How a project runs", "Start a project"),
+    "professional_services": ("Services", "How we can help", "Clear advice", "Why clients rely on us", "How we work with you", "Book a consultation"),
+    "manufacturing": ("Products", "What we manufacture", "Built to spec", "Capabilities", "From enquiry to dispatch", "Send your requirement"),
+    "engineering": ("Capabilities", "What we engineer and supply", "Precision engineering", "Capabilities", "From drawing to delivery", "Send your drawing or requirement"),
+    "auto_repair": ("Services", "Repairs, servicing and prices", "Kept on the road", "Why drivers trust us", "How servicing works", "Book a service"),
+    "construction": ("Services", "What we build", "Built to last", "Why clients build with us", "From plan to handover", "Discuss your project"),
+    "gaming": ("Play", "Games, events and packages", "Game on", "Why players come back", "How to book", "Book your slot"),
+    "retail_shop": ("Products", "What's in store", "Something for everyone", "Why customers shop with us", "How to order", "Ask for a price"),
+    "trading_wholesale": ("Products", "What we supply", "Range and reliability", "Why buyers deal with us", "How to order in bulk", "Ask for a rate"),
+    "home_services": ("Services", "Services and prices", "Done right, first time", "Why homes call us", "How a job works", "Book a visit"),
+    "other": ("Services", "What we offer", "A look at what we do", "Why customers choose us", "How it works", "Tell us what you need"),
+}
+# every niche's own stock photo searches, for pages whose content brought none (template-made pages, older pages)
+NICHE_PHOTOS = {
+    "dental": ("modern dental clinic", "dentist patient smile"), "clinic": ("modern medical clinic", "doctor consultation"),
+    "wellness": ("wellness spa therapy", "ayurveda massage"), "salon_beauty": ("beauty salon interior", "hair stylist at work"),
+    "restaurant_cafe": ("restaurant food plating", "indian restaurant interior"), "bakery_sweets": ("bakery cakes display", "indian sweets mithai"),
+    "catering": ("catering buffet event", "indian wedding food buffet"), "interiors": ("modern living room interior", "modular kitchen interior"),
+    "architecture": ("modern architecture building", "architect drawing plans"), "real_estate": ("modern apartment building", "residential plot villa"),
+    "fashion_jewellery": ("jewellery display", "fashion boutique clothes"), "photography_events": ("event photography", "photographer camera wedding"),
+    "wedding": ("indian wedding decoration", "wedding stage flowers"), "coaching_education": ("classroom students learning", "teacher whiteboard"),
+    "fitness_yoga": ("gym workout", "yoga class"), "d2c_brand": ("product flat lay", "packaging product photography"),
+    "agency_marketing": ("marketing team meeting", "creative agency office"), "travel": ("travel destination landscape", "tourists sightseeing"),
+    "it_software": ("software developers office", "server room technology"), "design_studio": ("graphic design studio", "designer desk sketches"),
+    "professional_services": ("business consultation office", "accountant documents"), "manufacturing": ("factory production line", "industrial machinery"),
+    "engineering": ("cnc machining", "engineering workshop steel"), "auto_repair": ("car service garage", "mechanic repairing car"),
+    "construction": ("construction site building", "civil engineers site"), "gaming": ("gaming arena neon", "esports gamers"),
+    "retail_shop": ("retail store shelves", "shop counter customer"), "trading_wholesale": ("warehouse stock shelves", "wholesale goods boxes"),
+    "home_services": ("home cleaning service", "electrician plumber at work"), "other": ("small business owner", "team at work"),
+}
+# the coach's industry (templates) → the closest niche, so the page follows the industry the coach set
+TEMPLATE_NICHE = {
+    "manufacturing": "manufacturing", "trading": "trading_wholesale", "it_software": "it_software", "consulting": "professional_services",
+    "healthcare": "clinic", "engineering": "engineering", "food": "restaurant_cafe", "marketing": "agency_marketing", "retail": "retail_shop",
+    "textiles": "manufacturing", "ecommerce": "d2c_brand", "finance": "professional_services", "construction": "construction",
+    "design_interiors": "interiors", "automobile": "auto_repair", "import_export": "trading_wholesale", "beauty_fmcg": "d2c_brand",
+    "metals": "trading_wholesale", "electrical": "trading_wholesale", "agriculture": "trading_wholesale", "furniture": "interiors",
+    "chemicals": "manufacturing", "logistics": "professional_services", "gifting": "retail_shop", "education": "coaching_education",
+    "hospitality": "travel", "real_estate": "real_estate", "jewellery": "fashion_jewellery", "events": "wedding", "solar": "engineering",
+    "printing": "manufacturing", "recruitment": "professional_services", "legal": "professional_services", "media": "photography_events",
+    "publishing": "retail_shop", "telecom": "it_software", "security_facility": "home_services", "home_services": "home_services",
+    "fitness": "fitness_yoga", "sports": "fitness_yoga", "astrology": "wellness", "pet_care": "home_services", "ngo": "other",
+    "waste_environment": "engineering",
+}
+
 # the Launch look's highlight colour, one of these per page (each reads with dark text)
 POP_COLOURS = ("#FFC21A", "#FF8FA3", "#5EE6B0", "#FFB347", "#B9E769", "#7FD6FF")
 
@@ -141,8 +218,12 @@ LAUNCH = re.compile(r"\b(coach|training|trainer|academy|classes|tuition|course|f
 
 def niche_for(site: dict, business: dict) -> str:
     """The page's niche: the AI's, else the one the words of what the business does point to, else the closest one its type
-    points to; "other" when nothing places it."""
+    points to; "other" when nothing places it. The industry the coach set (business["template_industry"]) comes first: a
+    finer niche of the same look stays (a dentist under Healthcare), a niche of another look gives way to it."""
     niche = niche_of(site)
+    coach = TEMPLATE_NICHE.get((business or {}).get("template_industry") or "", "")
+    if coach and coach != "other" and NICHES.get(niche) != NICHES[coach]:
+        return coach
     if niche in ("", "other"):         # the AI couldn't place it: the words still might
         niche = guessed_niche(business or {})
     if niche in NICHES and niche != "other":
@@ -171,7 +252,7 @@ def _bucket(slug: str, n: int) -> int:
 def look_of(site: dict, business: dict) -> tuple[str, int]:
     """The look the page's niche maps to (its first screen and its wording: "Our menu", "Book a visit"), and a variant 0-3 from
     the web address."""
-    return auto_look(business, niche_of(site)), _bucket(site.get("slug") or "", 4)
+    return auto_look(business, niche_for(site, business)), _bucket(site.get("slug") or "", 4)
 
 
 def design_of(site: dict, business: dict) -> dict:
@@ -183,9 +264,13 @@ def design_of(site: dict, business: dict) -> dict:
     services, finish = NICHE_DESIGN[niche]
     tone, layout = NICHE_FIRST[niche]
     fonts = FINISH_FONTS[finish]
+    t = NICHE_TEXT.get(niche) or NICHE_TEXT["other"]
     return {"niche": niche, "voice": voice, "variant": variant, "hero": voice, "tone": tone, "layout": layout,
             "services": services, "finish": finish,
-            "fonts": fonts[_bucket((site.get("slug") or "") + ":fonts", len(fonts))]}
+            "fonts": fonts[_bucket((site.get("slug") or "") + ":fonts", len(fonts))],
+            # the page's own sections, in its kind's order, and its niche's headings
+            "plan": PAGE_PLAN.get(voice) or PAGE_PLAN["signboard"],
+            "t": dict(zip(("svc_k", "svc_h", "gal_h", "why_h", "steps_h", "contact_h"), t))}
 
 
 def niche_of(site: dict) -> str:
