@@ -3,6 +3,8 @@ v2.5 coaches and the template library.
 
 Coach (or admin / super admin) — /api/coach:
     GET  /clients?q=                   my clients (admins: every owner), with setup progress at a glance
+    GET  /find?q=                      a coach searching every business owner (only the last 4 phone digits until theirs)
+    POST|DELETE /clients/{id}/add      a coach adds an owner to, or takes them off, their own client list
     GET  /clients/{id}                 one client: progress in numbers, their template page, my notes, the change log
     PUT  /clients/{id}/industry        {industry, model}
     POST /clients/{id}/go-ahead        {on}  opens (or closes) the client's industry templates
@@ -121,6 +123,68 @@ async def clients(q: str = "", user: dict = Depends(staff_user)):
         filt = {"$and": [filt, {"$or": ors}]}
     out = [await summary(u) async for u in db().users.find(filt).sort("last_seen_at", -1).limit(100)]
     return {"clients": out, "level": lvl}
+
+
+async def _owner_search(q: str, limit: int = 30) -> list[dict]:
+    """Business owners matching a name, business name or phone: never admins or team members."""
+    q = q.strip()
+    if len(q) < 2:
+        return []
+    rx = {"$regex": re.escape(q), "$options": "i"}
+    by_biz = [b["owner_id"] async for b in db().businesses.find({"name": rx}, {"owner_id": 1}).limit(50)]
+    digits = re.sub(r"\D", "", q)
+    ors = [{"name": rx}, {"_id": {"$in": by_biz}}] + ([{"phone": {"$regex": re.escape(digits)}}] if len(digits) >= 4 else [])
+    out = []
+    async for u in db().users.find({"$or": ors, "team_of": None, "role": {"$ne": "admin"}}).limit(limit):
+        b = await db().businesses.find_one({"owner_id": u["_id"]}, {"name": 1, "city": 1}) or {}
+        out.append({"id": u["_id"], "name": u.get("name", ""), "phone": u["phone"], "business": b.get("name", ""), "city": b.get("city", ""),
+                    "cohort": u.get("cohort")})
+    return out
+
+
+@router.get("/coach/find")
+async def coach_find(q: str = "", user: dict = Depends(staff_user)):
+    """A coach searching every business owner, to add one to their own list. Shows whether each is already theirs and who
+    else coaches them; only the last 4 digits of the phone, until the owner is their client."""
+    coach = await bo.coach_for(user)
+    out = []
+    for o in await _owner_search(q):
+        owner = await db().users.find_one({"_id": o["id"]})
+        coaches = await bo.coaches_of(owner)
+        mine = bool(coach) and any(c["_id"] == coach["_id"] for c in coaches)
+        out.append({**o, "phone": o["phone"] if mine or bo.at_least(user["_level"], "admin") else "…" + o["phone"][-4:],
+                    "mine": mine, "coaches": [c["name"] for c in coaches]})
+    return {"owners": out, "can_add": bool(coach)}
+
+
+@router.post("/coach/clients/{client_id}/add")
+async def coach_add(client_id: str, user: dict = Depends(staff_user)):
+    """A coach adds a business owner to their own client list."""
+    coach = await bo.coach_for(user)
+    if not coach:
+        raise HTTPException(400, "Admins already see every owner. Only coaches keep a client list.")
+    owner = await db().users.find_one({"_id": client_id})
+    if not owner or owner.get("team_of") or owner.get("role") == "admin":
+        raise HTTPException(404, "Client not found")
+    if owner["_id"] == user["_id"]:
+        raise HTTPException(400, "You can't be your own coach.")
+    if not await bo.can_see(user, "coach", client_id):
+        await db().coach_clients.insert_one({"_id": new_id(), "coach_id": coach["_id"], "owner_id": client_id, "cohort": None,
+                                             "by": user["_id"], "at": now(), "self_added": True})
+        await bo.audit(user, "coach", client_id, "coach_added_client", {"text": f"{coach['name']} became your coach"})
+    return {"ok": True}
+
+
+@router.delete("/coach/clients/{client_id}/add")
+async def coach_remove(client_id: str, user: dict = Depends(staff_user)):
+    """A coach takes an owner off their own list. A whole event batch assigned by the OwnerDesk team stays."""
+    coach = await bo.coach_for(user)
+    if not coach:
+        raise HTTPException(400, "Only coaches keep a client list.")
+    r = await db().coach_clients.delete_many({"coach_id": coach["_id"], "owner_id": client_id})
+    if r.deleted_count:
+        await bo.audit(user, "coach", client_id, "coach_removed_client", {"text": f"{coach['name']} is no longer your coach"})
+    return {"ok": True, "still_yours": bool(await bo.can_see(user, "coach", client_id))}
 
 
 @router.get("/coach/clients/{client_id}")
@@ -323,19 +387,7 @@ async def coach_clients(coach_id: str):
 # Not /admin/owners/find: admin.py's /admin/owners/{user_id} is registered first and would take "find" as an owner id (404).
 @router.get("/admin/owner-search", dependencies=[Depends(require_admin)])
 async def find_owners(q: str = ""):
-    q = q.strip()
-    if len(q) < 2:
-        return {"owners": []}
-    rx = {"$regex": re.escape(q), "$options": "i"}
-    by_biz = [b["owner_id"] async for b in db().businesses.find({"name": rx}, {"owner_id": 1}).limit(50)]
-    digits = re.sub(r"\D", "", q)
-    ors = [{"name": rx}, {"_id": {"$in": by_biz}}] + ([{"phone": {"$regex": re.escape(digits)}}] if len(digits) >= 4 else [])
-    out = []
-    async for u in db().users.find({"$or": ors, "team_of": None, "role": {"$ne": "admin"}}).limit(30):
-        b = await db().businesses.find_one({"owner_id": u["_id"]}, {"name": 1, "city": 1}) or {}
-        out.append({"id": u["_id"], "name": u.get("name", ""), "phone": u["phone"], "business": b.get("name", ""), "city": b.get("city", ""),
-                    "cohort": u.get("cohort")})
-    return {"owners": out}
+    return {"owners": await _owner_search(q)}
 
 
 # ═════════════════════════ admin: the template library ═════════════════════════
