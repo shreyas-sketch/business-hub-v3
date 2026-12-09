@@ -52,8 +52,8 @@ export default function Templates() {
   const model = d.models.find((m) => m.key === (d.pick.model || ind?.model));
   const title = !d.pick.industry ? <>Pick their <em>industry</em>.</> : <>{d.available} templates ready for <em>{ind?.label}</em>.</>;
   const save = async (body) => {
-    await api("/templates/industry", { method: "PUT", body });
-    toast("Saved"); reload(); refresh();
+    const r = await api("/templates/industry", { method: "PUT", body });
+    toast(r.results?.length ? "Saved. Their templates are being switched to the new industry." : "Saved"); reload(); refresh();
   };
   return (
     <Sheet kicker="Setup · Industry templates" id="T-01" title={title}
@@ -61,7 +61,8 @@ export default function Templates() {
       <div className="panel">
         <span className="label">Their industry</span>
         {d.pick.industry && <p className="small">{ind?.label} · {model?.label}.</p>}
-        <IndustryPicker data={d} onSave={save} saveLabel={d.pick.industry ? "Save the change" : "Save the industry"} />
+        <IndustryPicker data={d} onSave={save} saveLabel={d.pick.industry ? "Save the change" : "Save the industry"}
+          changeNote={d.used ? "Saving a new industry switches every template: the old ones are taken out (anything edited by hand stays), the new ones go in, and SOPs nobody has edited are rewritten." : undefined} />
       </div>
 
       {d.pick.industry && (

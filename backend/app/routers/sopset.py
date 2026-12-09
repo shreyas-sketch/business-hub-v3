@@ -242,10 +242,76 @@ async def _write_for_template(ws: str, actor: str, proc: dict, profile: dict) ->
     return True
 
 
+async def _profile_for(ws: str) -> dict:
+    """The Knowledge Hub profile, with the industry the coach set, so SOPs are written for that industry."""
+    from .. import template_content as tc
+    p = dict(await profile_of(ws))
+    u = await db().users.find_one({"_id": ws}, {"template": 1}) or {}
+    key = (u.get("template") or {}).get("industry")
+    label = next((lbl for k, lbl, _m, _s in tc.INDUSTRY_LIST if k == key), None)
+    if label:
+        over = await db().industries.find_one({"_id": key}, {"label": 1})
+        p["industry"] = f"{(over or {}).get('label') or label}: {p.get('industry', '')}"
+    return p
+
+
+async def rewrite_unedited(ws: str, actor: str) -> int:
+    """After the coach switches the industry: every SOP nobody has edited by hand is rewritten for the new industry, in the
+    background (the old wording is kept in its version history). The template's own SOPs are rewritten by the template."""
+    ids = [d["_id"] async for d in db().kits.find({"ws": ws, "kind": "sop", "from_template": {"$ne": True}, "updated_by": {"$exists": False}},
+                                                  {"_id": 1}).limit(60)]
+    if not ids:
+        return 0
+    task = asyncio.create_task(_rewrite(ws, actor, ids))
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+    return len(ids)
+
+
+async def _rewrite(ws: str, actor: str, ids: list[str]) -> None:
+    from ..ai.provider import cost_inr
+    k = kits.KINDS["sop"]
+    try:
+        profile = await _profile_for(ws)
+    except Exception:  # noqa: BLE001
+        return
+    for kid in ids:
+        doc = await db().kits.find_one({"_id": kid, "ws": ws, "kind": "sop"})
+        if not doc or doc.get("updated_by"):
+            continue
+        try:
+            inputs = k.inputs.model_validate({**(doc.get("inputs") or {}), "notes": (doc.get("inputs") or {}).get("notes", "")}).model_dump()
+            raw, usage = await k.task(profile, inputs)
+            content = kits.shape(k, raw)
+            cost = cost_inr(usage) if usage else 0
+            try:
+                r, usage2 = await kit_tasks.sop_scripts(profile, content)
+                cost += cost_inr(usage2) if usage2 else 0
+                content.update(scripts=[{"label": str(x.get("label", ""))[:120], "text": str(x.get("text", ""))[:900]}
+                                        for x in (r.get("scripts") or []) if isinstance(x, dict) and x.get("text")][:8],
+                               done_when=str(r.get("done_when") or "")[:400], escalation=str(r.get("escalation") or "")[:400])
+            except Exception:  # noqa: BLE001
+                pass
+            content["function"] = doc["content"].get("function", "")
+            content = kits.shape(k, content)
+        except Exception as e:  # noqa: BLE001
+            log.warning("SOP rewrite %s failed: %s", kid, getattr(e, "detail", e))
+            continue
+        cur = await db().kits.find_one({"_id": kid}, {"updated_by": 1})
+        if not cur or cur.get("updated_by"):     # edited while we were writing: theirs wins
+            continue
+        await db().kit_versions.insert_one({"_id": new_id(), "kit_id": kid, "ws": ws, "kind": "sop", "title": doc.get("title", ""),
+                                            "content": doc["content"], "at": doc.get("updated_at") or now(), "by": doc.get("created_by"),
+                                            "saved_at": now()})
+        await db().kits.update_one({"_id": kid}, {"$set": {"content": content, "title": k.title(content)[:160], "rewritten_at": now(),
+                                                           "rewritten_by": actor}})
+        await track("template_sop_rewritten", ws, cost_inr=round(cost, 2))
+
+
 async def _template_batch(ws: str, actor: str, procs: list[dict]) -> None:
     done = failed = 0
     try:
-        profile = await profile_of(ws)
+        profile = await _profile_for(ws)
         for proc in procs:
             ok = await _write_for_template(ws, actor, proc, profile)
             done += ok

@@ -132,7 +132,7 @@ export function CoachClient() {
           {c.what_you_do && <p className="small">What they wrote: “{c.what_you_do}”</p>}
           {t.pick.industry && <p className="small">Now loaded: <b>{t.industries.find((i) => i.key === t.pick.industry)?.label || t.pick.industry}</b> · {t.available} ready, {t.used} used.</p>}
           <IndustryPicker data={t} saveLabel="Load these templates for them"
-            changeNote="Switching industry: tick the box below to take out the templates already used, so their hub gets the new industry's instead."
+            changeNote="Switching industry replaces everything: the old industry's templates are taken out (anything edited by hand stays), the new industry's are loaded, and every SOP nobody has edited is rewritten for the new industry."
             onSave={async (body) => {
               const r = await api(`/coach/clients/${c.id}/load`, { method: "POST", body: { ...body, replace } });
               setResults(r.results); setD(r); setReplace(false); toast("Templates loaded");
@@ -140,11 +140,11 @@ export function CoachClient() {
             {t.used > 0 && (
               <label className="row small" style={{ gap: 8 }}>
                 <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
-                Replace the {t.used} templates already used (take them out first)
+                Same industry: redo all {t.used} templates already used (take them out first)
               </label>
             )}
           </IndustryPicker>
-          <p className="small muted">Loading fills only what's empty in their hub. Taking a template out keeps anything the owner has changed since. Win-Back and the compliance calendar need choices only the owner can make: open their hub and use those two with them. The owner never sees the templates, only what they fill in.</p>
+          <p className="small muted">Templates go in complete: blanks are filled from their Knowledge Hub, and where it has nothing, with a typical value that's listed as “to check”. Loading fills only what's empty in their hub. Taking a template out keeps anything changed since. Win-Back and the compliance calendar need choices only the owner can make: open their hub and use those two with them. The owner never sees the templates, only what they fill in.</p>
         </div>
         <div className="panel">
           <span className="label">What loading did</span>
