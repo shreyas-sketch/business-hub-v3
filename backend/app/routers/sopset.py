@@ -206,6 +206,74 @@ async def write(body: WriteIn, ctx: Ctx = Depends(feature("sop_library", "manage
     return {"started": len(procs), "runs": need}
 
 
+# ───────────────────────── written by the industry template ─────────────────────────
+async def _write_for_template(ws: str, actor: str, proc: dict, profile: dict) -> bool:
+    """One SOP written in full for the SOP industry template: the steps, then the words to use, what done looks like and when
+    to escalate. Part of the template, so OwnerDesk pays for the AI: the owner's AI tokens are not used."""
+    from ..ai.provider import cost_inr
+    k = kits.KINDS["sop"]
+    inputs = k.inputs.model_validate({"process": proc["title"], "notes": "", "mode": "process", "function": proc["function"]}).model_dump()
+    cost = 0.0
+    try:
+        raw, usage = await k.task(profile, inputs)
+        content = kits.shape(k, raw)
+        cost += cost_inr(usage) if usage else 0
+    except Exception as e:  # noqa: BLE001
+        log.warning("Template SOP: %s failed: %s", proc["title"], getattr(e, "detail", e))
+        return False
+    try:
+        r, usage = await kit_tasks.sop_scripts(profile, content)
+        cost += cost_inr(usage) if usage else 0
+        content.update(scripts=[{"label": str(x.get("label", ""))[:120], "text": str(x.get("text", ""))[:900]}
+                                for x in (r.get("scripts") or []) if isinstance(x, dict) and x.get("text")][:8],
+                       done_when=str(r.get("done_when") or "")[:400], escalation=str(r.get("escalation") or "")[:400])
+    except Exception as e:  # noqa: BLE001  the SOP itself is kept; only the second pass is missing
+        log.warning("Template SOP: scripts for %s failed: %s", proc["title"], getattr(e, "detail", e))
+    content["function"] = proc["function"]
+    content = kits.shape(k, content)
+    at = now()
+    doc = {"_id": new_id(), "ws": ws, "kind": "sop", "title": k.title(content)[:160], "content": content,
+           "inputs": {a: b for a, b in inputs.items() if a != "data"}, "created_by": actor, "created_at": at, "updated_at": at,
+           "by_agent": "template", "from_template": True, "function": proc["function"], "process_key": proc["key"]}
+    await db().kits.insert_one(doc)
+    await db().sop_maps.update_one({"_id": ws, "processes.key": proc["key"], "processes.sop_id": None},
+                                   {"$set": {"processes.$.sop_id": doc["_id"], "processes.$.status": "written"}})
+    await track("template_sop_written", ws, cost_inr=round(cost, 2))
+    return True
+
+
+async def _template_batch(ws: str, actor: str, procs: list[dict]) -> None:
+    done = failed = 0
+    try:
+        profile = await profile_of(ws)
+        for proc in procs:
+            ok = await _write_for_template(ws, actor, proc, profile)
+            done += ok
+            failed += not ok
+            if not ok:
+                await db().sop_maps.update_one({"_id": ws, "processes.key": proc["key"]}, {"$set": {"processes.$.status": "failed"}})
+            await db().sop_maps.update_one({"_id": ws}, {"$set": {"batch.done": done, "batch.failed": failed}})
+    finally:
+        await db().sop_maps.update_one({"_id": ws}, {"$set": {"batch.running": False, "batch.finished_at": now()}})
+
+
+async def write_for_template(ws: str, actor: str, procs: list[dict]) -> bool:
+    """Starts writing the template's SOPs in the background (a few minutes); the SOP page shows the progress. False when
+    another batch is being written right now (the processes then stay in the list, to be written in the Library)."""
+    if not procs:
+        return False
+    stale = now() - timedelta(minutes=30)
+    r = await db().sop_maps.update_one({"_id": ws, "$or": [{"batch.running": {"$ne": True}}, {"batch.started_at": {"$lt": stale}}]},
+                                       {"$set": {"batch": {"total": len(procs), "done": 0, "failed": 0, "running": True, "started_at": now(),
+                                                           "runs": 0, "template": True}}})
+    if not r.modified_count:
+        return False
+    task = asyncio.create_task(_template_batch(ws, actor, procs))
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+    return True
+
+
 async def settle() -> None:
     while _tasks:
         await asyncio.gather(*list(_tasks), return_exceptions=True)

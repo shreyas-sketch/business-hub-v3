@@ -223,15 +223,30 @@ async def sops(t: TCtx, c: dict, choices: dict) -> dict:
     if not add:
         raise nothing("Your SOP list")
     await db().sop_maps.update_one({"_id": t.ws}, {"$push": {"processes": {"$each": add}}, "$setOnInsert": {"edited": True}}, upsert=True)
-    return {"summary": f"Added {len(add)} processes to your SOP list. Pick the ones to write.", "undo": {"kind": "sops", "keys": [a["key"] for a in add]}}
+    from .routers.sopset import write_for_template
+    if await write_for_template(t.ws, t.actor["_id"], add):
+        summary = (f"Added {len(add)} processes to the SOP list and is writing each SOP in full now: the steps, a checklist, the words to "
+                   "use and when to escalate. They show up in the SOP Library over the next few minutes.")
+    else:
+        summary = f"Added {len(add)} processes to the SOP list. Another set of SOPs is being written right now, so write these in the SOP Library."
+    return {"summary": summary, "undo": {"kind": "sops", "keys": [a["key"] for a in add]}}
 
 
 async def undo_sops(t: TCtx, rec: dict) -> None:
+    """Takes out the processes the template added and the SOPs it wrote for them. An SOP edited since is kept, with its process."""
     m = await db().sop_maps.find_one({"_id": t.ws}) or {}
-    written = [p["title"] for p in m.get("processes") or [] if p["key"] in rec["keys"] and p.get("sop_id")]
-    if written:
-        raise HTTPException(409, f"An SOP has been written for {written[0]} since, so Undo would lose it. Remove the others by hand instead.")
-    await db().sop_maps.update_one({"_id": t.ws}, {"$pull": {"processes": {"key": {"$in": rec["keys"]}}}})
+    if (m.get("batch") or {}).get("running") and (m.get("batch") or {}).get("template"):
+        raise HTTPException(409, "The template's SOPs are still being written. Undo in a few minutes, once they're done.")
+    keep = []
+    for p in m.get("processes") or []:
+        if p["key"] not in rec["keys"] or not p.get("sop_id"):
+            continue
+        doc = await db().kits.find_one({"_id": p["sop_id"], "ws": t.ws, "kind": "sop"})
+        if doc and doc.get("from_template") and doc.get("updated_at") == doc.get("created_at"):
+            await db().kits.delete_one({"_id": doc["_id"]})
+        elif doc:
+            keep.append(p["key"])
+    await db().sop_maps.update_one({"_id": t.ws}, {"$pull": {"processes": {"key": {"$in": [k for k in rec["keys"] if k not in keep]}}}})
 
 
 # ───────────────────────── 5. Pipeline ─────────────────────────

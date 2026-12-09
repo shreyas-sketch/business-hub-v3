@@ -7,6 +7,7 @@ from app import company_brain, followups, templates_engine as te
 from app import template_content as tc
 from app.ai import proposal_tasks
 from app.db import db, now
+from app.routers import sopset
 from app.template_features import blanks_in
 from tests.conftest import new_owner
 from tests.v24_helpers import owner_id, v24_member
@@ -221,6 +222,7 @@ async def test_a_coach_can_load_everything_for_the_owner_who_sees_who_did_it(cli
     _admin, coach = await _open(c, uid)
     r = await coach.post(f"/api/coach/clients/{uid}/load")
     assert r.status_code == 200, r.text
+    await sopset.settle()
     done = {x["feature"] for x in r.json()["results"] if x["done"]}
     assert {"knowledge", "website", "sops", "pipeline", "social", "expenses", "prospects"} <= done
     assert "win_back" not in done and "compliance" not in done      # those need the owner's own choices
@@ -276,6 +278,7 @@ async def test_each_template_fills_and_undoes_cleanly(client, feature):
     _admin, coach = await _open(c, uid)
     r = await coach.post(f"/api/templates/{feature}/use", json={})
     assert r.status_code == 200, (feature, r.text)
+    await sopset.settle()       # the SOP template writes its SOPs in the background
     assert (await coach.get(f"/api/templates/{feature}")).json()["state"] == "used"
     r = await coach.post(f"/api/templates/{feature}/undo")
     assert r.status_code == 200, (feature, r.text)
@@ -364,3 +367,26 @@ async def test_a_coach_finds_other_owners_and_adds_them_to_their_list(client):
     assert (await other.get("/api/coach/find", params={"q": "precision"})).status_code == 403
     assert (await other.post(f"/api/coach/clients/{uid}/add")).status_code == 403
     assert (await admin.post(f"/api/coach/clients/{oid}/add")).status_code == 400
+
+
+async def test_the_sop_template_writes_each_sop_in_full_without_the_owners_tokens(client):
+    c, uid = await _member()
+    _admin, coach = await _open(c, uid)
+    runs_before = await db().runs.count_documents({"user_id": uid})
+    r = await coach.post("/api/templates/sops/use", json={})
+    assert r.status_code == 200, r.text
+    assert "writing each SOP in full" in r.json()["summary"]
+    await sopset.settle()
+    m = await db().sop_maps.find_one({"_id": uid})
+    procs = [p for p in m["processes"] if p.get("sop_id")]
+    assert procs and all(p["status"] == "written" for p in procs) and not m["batch"]["running"]
+    sop = await db().kits.find_one({"_id": procs[0]["sop_id"]})
+    assert sop["from_template"] and sop["content"]["steps"] and sop["content"]["title"]
+    assert await db().runs.count_documents({"user_id": uid}) == runs_before       # the owner's AI tokens weren't used
+    # undo: SOPs not edited since go with their processes; an edited one stays
+    edited = procs[1]
+    await db().kits.update_one({"_id": edited["sop_id"]}, {"$set": {"updated_at": now() + timedelta(minutes=1)}})
+    assert (await coach.post("/api/templates/sops/undo")).status_code == 200
+    m = await db().sop_maps.find_one({"_id": uid})
+    assert [p["key"] for p in m["processes"]] == [edited["key"]]
+    assert await db().kits.count_documents({"ws": uid, "kind": "sop"}) == 1

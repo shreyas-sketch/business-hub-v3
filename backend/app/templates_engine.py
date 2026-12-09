@@ -43,7 +43,7 @@ FEATURES = [
     Feature("knowledge", "Knowledge Hub", "business_brain", "/knowledge", 1, "Typical offers, your ideal customer and why customers choose you"),
     Feature("website", "Website", "website", "/website", 1, "Headline, services, how you work and FAQs"),
     Feature("brand_kit", "Brand kit", "brand_kit", "/brand-kit", 1, "Core message, tagline and tone of voice"),
-    Feature("sops", "SOP Writer", "sop_library", "/sops", 1, "Your industry's starter SOP list"),
+    Feature("sops", "SOP Writer", "sop_library", "/sops", 1, "Your industry's SOPs, written in full"),
     Feature("pipeline", "Sales pipeline", "pipeline", "/pipeline", 1, "Stages that match how your industry sells, and lost reasons"),
     Feature("invoicing", "Quotations & invoices", "quotations", "/quotes", 1, "Common items with suggested HSN/SAC codes, and quotation terms"),
     Feature("payment_reminders", "Payment follow-ups", "auto_reminders", "/money", 2, "Reminder wording in your industry's tone"),
