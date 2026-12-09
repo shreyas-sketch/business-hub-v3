@@ -337,3 +337,30 @@ def test_no_promo_industries_have_no_offers_or_festival_ideas():
         assert not any(c in ("festival_posts", "corporate_orders") for c, *_ in x.ideas), key
         text = " ".join(h + " " + b for h, b in x.posts).lower()
         assert not any(w in text for w in ("offer", "discount", "sale", "festival", "% off")), key
+
+
+async def test_a_coach_finds_other_owners_and_adds_them_to_their_list(client):
+    c, uid = await _member()
+    other, oid = await _member("9800600044")
+    await db().businesses.update_one({"owner_id": oid}, {"$set": {"name": "Invented Spice Traders"}})
+    admin, coach = await _coach_for(uid)
+    # not theirs yet: can't open it, but finds it with only the last 4 phone digits
+    assert (await coach.get(f"/api/coach/clients/{oid}")).status_code == 404
+    found = (await coach.get("/api/coach/find", params={"q": "spice traders"})).json()
+    hit = next(o for o in found["owners"] if o["id"] == oid)
+    assert not hit["mine"] and hit["phone"].startswith("…") and hit["phone"].endswith("0044") and found["can_add"]
+    assert next(o for o in (await coach.get("/api/coach/find", params={"q": "precision"})).json()["owners"] if o["id"] == uid)["mine"]
+    # add: now in their list and they can open it; the owner sees it in their change log
+    assert (await coach.post(f"/api/coach/clients/{oid}/add")).status_code == 200
+    assert (await coach.post(f"/api/coach/clients/{oid}/add")).status_code == 200      # twice is fine
+    assert await db().coach_clients.count_documents({"owner_id": oid}) == 1
+    assert oid in [x["id"] for x in (await coach.get("/api/coach/clients")).json()["clients"]]
+    assert (await coach.get(f"/api/coach/clients/{oid}")).status_code == 200
+    assert any("became your coach" in ch["what"] for ch in (await other.get("/api/templates")).json()["changes"])
+    # remove: gone again
+    assert (await coach.delete(f"/api/coach/clients/{oid}/add")).json()["still_yours"] is False
+    assert (await coach.get(f"/api/coach/clients/{oid}")).status_code == 404
+    # owners can't use it, and an admin has no list to add to
+    assert (await other.get("/api/coach/find", params={"q": "precision"})).status_code == 403
+    assert (await other.post(f"/api/coach/clients/{uid}/add")).status_code == 403
+    assert (await admin.post(f"/api/coach/clients/{oid}/add")).status_code == 400

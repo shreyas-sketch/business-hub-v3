@@ -12,13 +12,20 @@ export function CoachClients() {
   const { me } = useHub();
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
-  const [d] = useLoad(`/coach/clients${search ? `?q=${encodeURIComponent(search)}` : ""}`);
+  const [d, reload] = useLoad(`/coach/clients${search ? `?q=${encodeURIComponent(search)}` : ""}`);
   const admin = me.user.level === "admin" || me.user.level === "superadmin";
   const list = d?.clients || [];
+  const [others, setOthers] = useState(null);
+  const { toast } = useHub();
+  const findOthers = React.useCallback(async (q) => {
+    if (admin || q.length < 2) { setOthers(null); return; }
+    try { setOthers((await api(`/coach/find?q=${encodeURIComponent(q)}`)).owners.filter((o) => !o.mine)); } catch (e) { setOthers([]); }
+  }, [admin]);
+  React.useEffect(() => { findOthers(search); }, [search, findOthers]);
   return (
     <Sheet kicker={admin ? "OwnerDesk team · Owners' hubs" : "Coach · My clients"} id="C-01"
       title={admin ? <>Every owner's <em>hub</em>.</> : list.length ? <>{list.length} {list.length === 1 ? "client" : "clients"} in your <em>care</em>.</> : <>Your <em>clients</em>.</>}
-      sub="Open a client to see their progress, set their industry, load their industry templates and leave notes. “Open their hub” shows their OwnerDesk exactly as they see it. Only you and the OwnerDesk team see templates; owners never do.">
+      sub="Open a client to see their progress, set their industry, load their industry templates and leave notes. Search to find any other business owner and add them to your list. “Open their hub” shows their OwnerDesk exactly as they see it. Only you and the OwnerDesk team see templates; owners never do.">
       <form className="tp-search" onSubmit={(e) => { e.preventDefault(); setSearch(q.trim()); }}>
         <input className="input" value={q} maxLength={60} placeholder="Search by business, name or phone" onChange={(e) => setQ(e.target.value)} aria-label="Search clients" />
         <button className="btn" type="submit">Search</button>
@@ -41,6 +48,28 @@ export function CoachClients() {
             </tr>
           ))}</tbody>
         </table>
+      )}
+      {!admin && !search && <p className="small muted">Looking for an owner who isn't in your list? Search by business, name or phone and add them.</p>}
+      {!admin && search && others && (
+        <div className="stack">
+          <span className="label">Other business owners matching “{search}”</span>
+          {!others.length ? <Empty>No other owner matches. Try the business name or the last digits of their phone.</Empty> : (
+            <table className="t cards">
+              <thead><tr><th>Business</th><th>Phone</th><th>Coach now</th><th /></tr></thead>
+              <tbody>{others.map((o) => (
+                <tr key={o.id}>
+                  <td><b>{o.business || o.name || "—"}</b><div className="small muted">{o.name}{o.city ? ` · ${o.city}` : ""}{o.cohort ? ` · ${o.cohort}` : ""}</div></td>
+                  <td data-l="Phone" className="small">{o.phone}</td>
+                  <td data-l="Coach now" className="small">{o.coaches.length ? o.coaches.join(", ") : <span className="muted">None</span>}</td>
+                  <td><Busy className="btn sm primary" run={async () => {
+                    await api(`/coach/clients/${o.id}/add`, { method: "POST" });
+                    toast(`${o.business || o.name} added to your clients`); reload(); findOthers(search);
+                  }}>Add to my clients</Busy></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          )}
+        </div>
       )}
     </Sheet>
   );
@@ -84,7 +113,13 @@ export function CoachClient() {
   return (
     <Sheet kicker="Coach · Client" id="C-02" title={<>{c.business || c.name || "This client"}<em>.</em></>}
       sub={`${c.name}${c.city ? ` · ${c.city}` : ""} · ${c.plan}${c.cohort ? ` · batch ${c.cohort}` : ""} · last seen ${c.last_seen ? ago(c.last_seen) : "never"}`}
-      actions={<><Link className="btn ghost" to="/coach">All clients</Link><Busy className="btn primary" run={() => openHub(c.id)}>Open their hub</Busy></>}>
+      actions={<><Link className="btn ghost" to="/coach">All clients</Link>
+        {d.level === "coach" && <Busy className="btn ghost" run={async () => {
+          if (!window.confirm("Take this owner off your client list?")) return;
+          const r = await api(`/coach/clients/${c.id}/add`, { method: "DELETE" });
+          if (r.still_yours) toast("They're still yours through their event batch, which the OwnerDesk team assigned."); else window.location.href = "/coach";
+        }}>Remove from my clients</Busy>}
+        <Busy className="btn primary" run={() => openHub(c.id)}>Open their hub</Busy></>}>
       <div className="panel">
         <span className="label">Progress in OwnerDesk</span>
         <div className="tp-stats">{d.progress.map((p) => <div key={p.label}><span className="small muted">{p.label}</span><b>{p.value}</b></div>)}</div>
