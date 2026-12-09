@@ -3,7 +3,8 @@ v2.5 coaches and the template library.
 
 Coach (or admin / super admin) — /api/coach:
     GET  /clients?q=                   my clients (admins: every owner), with setup progress at a glance
-    GET  /find?q=                      a coach searching every business owner (only the last 4 phone digits until theirs)
+    GET  /clients/{id}/signup-form[.pdf]   the client's 13 sign-up answers (the PDF downloads)
+    GET  /find?q=                    a coach searching every business owner (only the last 4 phone digits until theirs)
     POST|DELETE /clients/{id}/add      a coach adds an owner to, or takes them off, their own client list
     GET  /clients/{id}                 one client: progress in numbers, their template page, my notes, the change log
     PUT  /clients/{id}/industry        {industry, model}
@@ -69,6 +70,7 @@ async def summary(owner: dict) -> dict:
             "industry": ind["label"] if ind else None, "industry_key": pick.get("industry"), "model": pick.get("model"),
             "unlocked": bool(pick.get("unlocked")), "suggested": None if pick.get("industry") else await te.suggest(ws),
             "knowledge_percent": kh, "website": site.get("status") or "none", "templates_used": used,
+            "signup_form": bool(await db().signup_forms.find_one({"_id": ws}, {"_id": 1})),
             "last_seen": owner["last_seen_at"].isoformat() if owner.get("last_seen_at") else None}
 
 
@@ -151,6 +153,7 @@ async def coach_find(q: str = "", user: dict = Depends(staff_user)):
     for o in await _owner_search(q):
         owner = await db().users.find_one({"_id": o["id"]})
         coaches = await bo.coaches_of(owner)
+        o["signup_form"] = bool(await db().signup_forms.find_one({"_id": o["id"]}, {"_id": 1}))
         mine = bool(coach) and any(c["_id"] == coach["_id"] for c in coaches)
         out.append({**o, "phone": o["phone"] if mine or bo.at_least(user["_level"], "admin") else "…" + o["phone"][-4:],
                     "mine": mine, "coaches": [c["name"] for c in coaches]})
@@ -192,6 +195,30 @@ async def client(client_id: str, user: dict = Depends(staff_user)):
     owner = await _client(user, client_id)
     return {"client": await summary(owner), "progress": await progress(owner),
             "templates": await te.overview(owner, "owner", user["_level"]), "level": user["_level"]}
+
+
+@router.get("/coach/clients/{client_id}/signup-form")
+async def client_signup_form(client_id: str, user: dict = Depends(staff_user)):
+    """The client's answers to the 13-question sign-up form, for their coach and the OwnerDesk team."""
+    from . import signup_form as sf
+    owner = await _client(user, client_id)
+    d = await sf.answers_of(owner["_id"])
+    return {"done": bool(d), "at": d["at"].isoformat() if d else None,
+            "rows": [{"section": s, "question": q, "answer": a} for s, q, a in sf.rows((d or {}).get("answers") or {})] if d else []}
+
+
+@router.get("/coach/clients/{client_id}/signup-form.pdf")
+async def client_signup_form_pdf(client_id: str, user: dict = Depends(staff_user)):
+    from fastapi.responses import Response
+    from . import signup_form as sf
+    owner = await _client(user, client_id)
+    d = await sf.answers_of(owner["_id"])
+    if not d:
+        raise HTTPException(404, "This owner hasn't filled in the sign-up form yet.")
+    b = await db().businesses.find_one({"owner_id": owner["_id"]}, {"name": 1, "city": 1}) or {}
+    data = sf.pdf(d["answers"], d.get("at"), b.get("name", ""), owner.get("name", ""), owner.get("phone", ""), b.get("city", ""))
+    name = re.sub(r"[^A-Za-z0-9]+", "-", b.get("name") or owner.get("name") or "owner").strip("-")[:50] or "owner"
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="Sign-up-form-{name}.pdf"'})
 
 
 class PickIn(BaseModel):
@@ -379,7 +406,9 @@ async def coach_clients(coach_id: str):
 # Not /admin/owners/find: admin.py's /admin/owners/{user_id} is registered first and would take "find" as an owner id (404).
 @router.get("/admin/owner-search", dependencies=[Depends(require_admin)])
 async def find_owners(q: str = ""):
-    return {"owners": await _owner_search(q)}
+    owners = await _owner_search(q)
+    done = {d["_id"] async for d in db().signup_forms.find({"_id": {"$in": [o["id"] for o in owners]}}, {"_id": 1})}
+    return {"owners": [{**o, "signup_form": o["id"] in done} for o in owners]}
 
 
 # ═════════════════════════ admin: the template library ═════════════════════════

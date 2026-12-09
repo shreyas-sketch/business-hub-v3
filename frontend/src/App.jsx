@@ -50,6 +50,7 @@ const Crm = lazy(() => import("./pages/Crm.jsx"));
 const Customers = lazy(() => import("./pages/Customers.jsx"));
 const Quotes = lazy(() => import("./pages/Quotes.jsx"));
 const Setup = lazy(() => import("./pages/Setup.jsx"));
+const SignupForm = lazy(() => import("./pages/SignupForm.jsx"));
 const Dashboard = lazy(() => import("./pages/Dashboard.jsx"));
 const Knowledge = lazy(() => import("./pages/Knowledge.jsx"));
 const Compliance = lazy(() => import("./pages/Compliance.jsx"));
@@ -431,6 +432,10 @@ export default function App() {
         </Suspense>
       </Shell>
     );
+  } else if (path === "/signup-form" && me.user.role === "owner" && !me.viewing && !me.workspace.is_team) {
+    page = <Suspense fallback={<div className="main muted">Loading…</div>}><SignupForm /></Suspense>;
+  } else if (me.signup_form?.required) {   // v2.5: a new owner answers the 13 sign-up questions first
+    page = <Navigate to="/signup-form" replace />;
   } else if (!me.progress.profile && me.user.role !== "admin" && !me.viewing && !me.workspace.is_team && path !== "/start" && path !== "/plans") {
     page = <Navigate to="/start" replace />;
   } else if (path === "/start" && !me.workspace.is_team && !me.viewing) {

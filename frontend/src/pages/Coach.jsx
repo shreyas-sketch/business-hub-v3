@@ -42,7 +42,8 @@ export function CoachClients() {
                 <div className="small muted">{c.name}{c.city ? ` · ${c.city}` : ""} · {c.plan}{c.cohort ? ` · ${c.cohort}` : ""}</div></td>
               <td data-l="Industry" className="small">{c.industry || <span className="muted">Not picked</span>}</td>
               <td data-l="Templates">{!c.industry ? <Pill kind="warn">Pick the industry</Pill> : <Pill kind="on">{c.templates_used} used</Pill>}</td>
-              <td data-l="Setup" className="small">Knowledge Hub {c.knowledge_percent}% · website {c.website === "live" ? "live" : c.website === "draft" ? "draft" : "not made"}</td>
+              <td data-l="Setup" className="small">{c.signup_form ? <Pill kind="on">Sign-up form filled</Pill> : <Pill kind="warn">No sign-up form</Pill>}
+                <div>Knowledge Hub {c.knowledge_percent}% · website {c.website === "live" ? "live" : c.website === "draft" ? "draft" : "not made"}</div></td>
               <td data-l="Last seen" className="small muted">{c.last_seen ? ago(c.last_seen) : "Never"}</td>
               <td><Link className="btn sm" to={`/coach/clients/${c.id}`}>Open</Link></td>
             </tr>
@@ -60,7 +61,8 @@ export function CoachClients() {
                 <tr key={o.id}>
                   <td><b>{o.business || o.name || "—"}</b><div className="small muted">{o.name}{o.city ? ` · ${o.city}` : ""}{o.cohort ? ` · ${o.cohort}` : ""}</div></td>
                   <td data-l="Phone" className="small">{o.phone}</td>
-                  <td data-l="Coach now" className="small">{o.coaches.length ? o.coaches.join(", ") : <span className="muted">None</span>}</td>
+                  <td data-l="Coach now" className="small">{o.coaches.length ? o.coaches.join(", ") : <span className="muted">None</span>}
+                    {o.signup_form && <div className="muted">Sign-up form filled</div>}</td>
                   <td><Busy className="btn sm primary" run={async () => {
                     await api(`/coach/clients/${o.id}/add`, { method: "POST" });
                     toast(`${o.business || o.name} added to your clients`); reload(); findOthers(search);
@@ -96,6 +98,35 @@ function Suggest({ industry, features }) {
   );
 }
 
+/** The client's answers to the 13 sign-up questions, and the PDF to download. */
+function SignupAnswers({ id }) {
+  const [s, setS] = useState(null);
+  const [open, setOpen] = useState(false);
+  React.useEffect(() => { api(`/coach/clients/${id}/signup-form`).then(setS).catch(() => setS({ done: false, rows: [] })); }, [id]);
+  if (!s) return null;
+  return (
+    <div className="panel">
+      <div className="row between">
+        <span className="label">Sign-up form</span>
+        {s.done && <a className="btn sm primary" href={`/api/coach/clients/${id}/signup-form.pdf`} download>Download the answers (PDF)</a>}
+      </div>
+      {!s.done ? <p className="small muted">They haven't filled in the 13-question sign-up form yet. New owners are asked as soon as they sign up.</p> : (
+        <>
+          <p className="small">Filled in {new Date(s.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}. Use it to prepare their blueprint before the event.</p>
+          <button className="btn sm ghost" onClick={() => setOpen(!open)}>{open ? "Hide the answers" : "Show the answers"}</button>
+          {open && (
+            <table className="t cards">
+              <tbody>{s.rows.map((r) => (
+                <tr key={r.question}><td className="small muted">{r.question}</td><td data-l="Answer"><b>{r.answer}</b></td></tr>
+              ))}</tbody>
+            </table>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /** One client: progress, industry and go-ahead, load the templates, notes, and what changed. */
 export function CoachClient() {
   const { id } = useParams();
@@ -125,6 +156,8 @@ export function CoachClient() {
         <div className="tp-stats">{d.progress.map((p) => <div key={p.label}><span className="small muted">{p.label}</span><b>{p.value}</b></div>)}</div>
         <p className="small muted">Open their hub to see the details: customers, chats, invoices, money owed and everything else.</p>
       </div>
+
+      <SignupAnswers id={c.id} />
 
       <div className="grid2" style={{ alignItems: "start" }}>
         <div className="panel">
