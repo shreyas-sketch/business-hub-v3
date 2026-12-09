@@ -12,7 +12,7 @@ Coach (or admin / super admin) — /api/coach:
 
 Admin — /api/admin (admins; changes to the library and to industries: super admins):
     GET|POST /coaches, DELETE /coaches/{id}, POST|DELETE /coaches/{id}/clients…, POST|DELETE /coaches/{id}/cohorts…
-    GET  /owners/find?q=
+    GET  /owner-search?q=
     GET  /templates, /templates/waiting, /templates/usage, /templates/suggestions, /templates/{industry}?model=
     PUT|DELETE /templates/{industry}/{feature}?model=        super admin: edit a template's words, or go back to the written one
     POST /templates/{industry}/live    {live}                super admin
@@ -299,7 +299,8 @@ async def coach_clients(coach_id: str):
     return {"coach": await _coach_view(c), "clients": out}
 
 
-@router.get("/admin/owners/find", dependencies=[Depends(require_admin)])
+# Not /admin/owners/find: admin.py's /admin/owners/{user_id} is registered first and would take "find" as an owner id (404).
+@router.get("/admin/owner-search", dependencies=[Depends(require_admin)])
 async def find_owners(q: str = ""):
     q = q.strip()
     if len(q) < 2:

@@ -69,6 +69,18 @@ async def test_a_coach_sees_only_their_own_clients(client):
     assert (await coach.get("/api/admin/users")).status_code == 403
 
 
+async def test_the_admin_can_find_an_owner_to_give_a_coach(client):
+    # Admin → Coaches → "Add clients one by one" searches here. It used to be /api/admin/owners/find, which admin.py's
+    # /api/admin/owners/{user_id} answered first ("Owner not found"), so no owner could ever be found or assigned.
+    admin = await new_owner(SUPER)
+    member = await v24_member("9800500005")
+    mid = await owner_id(member)
+    r = await admin.get("/api/admin/owner-search", params={"q": "500005"})
+    assert r.status_code == 200, r.text
+    assert mid in [o["id"] for o in r.json()["owners"]]
+    assert (await member.get("/api/admin/owner-search", params={"q": "500005"})).status_code == 403
+
+
 async def test_a_whole_event_batch_can_be_given_to_a_coach(client):
     admin = await new_owner(SUPER)
     assert (await admin.post("/api/admin/cohorts", json={"code": "PUNE-NOV", "name": "Pune November"})).status_code == 200

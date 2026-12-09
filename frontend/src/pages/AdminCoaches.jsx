@@ -8,18 +8,32 @@ import "../templates.css";
 function AddClients({ coach, onChanged }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState(null);
-  const find = async () => setFound((await api(`/admin/owners/find?q=${encodeURIComponent(q.trim())}`)).owners);
+  const [err, setErr] = useState("");
+  const find = async () => {
+    setErr("");
+    try { setFound((await api(`/admin/owner-search?q=${encodeURIComponent(q.trim())}`)).owners); }
+    catch (e) { setFound(null); setErr(e.message); }
+  };
+  const assign = async (o) => {
+    setErr("");
+    try {
+      const d = await api(`/admin/coaches/${coach.id}/clients`, { method: "POST", body: { owner_ids: [o.id] } });
+      if (!d.added) { setErr(`${o.business || o.name} wasn't added: they may already be this coach's client, or they're in someone's team.`); return; }
+      onChanged(d); setFound(found.filter((x) => x.id !== o.id));
+    } catch (e) { setErr(e.message); }
+  };
   return (
     <div className="stack" style={{ gap: 8 }}>
       <form className="tp-search" onSubmit={(e) => { e.preventDefault(); if (q.trim().length >= 2) find(); }}>
         <input className="input" value={q} maxLength={60} placeholder="Find an owner by business, name or phone" aria-label="Find an owner" onChange={(e) => setQ(e.target.value)} />
         <button className="btn sm" type="submit" disabled={q.trim().length < 2}>Find</button>
       </form>
+      <FormError msg={err} />
       {found && !found.length && <p className="small muted">Nobody found.</p>}
       {found?.map((o) => (
         <div key={o.id} className="row between tp-row">
           <span className="small"><b>{o.business || o.name}</b> · {o.name} · {localPhone(o.phone)}{o.cohort ? ` · ${o.cohort}` : ""}</span>
-          <Busy className="btn sm" run={async () => { onChanged(await api(`/admin/coaches/${coach.id}/clients`, { method: "POST", body: { owner_ids: [o.id] } })); setFound(found.filter((x) => x.id !== o.id)); }}>Assign</Busy>
+          <Busy className="btn sm" run={() => assign(o)}>Assign</Busy>
         </div>
       ))}
     </div>
