@@ -331,6 +331,25 @@ async def undo(owner: dict, actor: dict, level: str, feature: str) -> dict:
     return {"summary": "Undone.", "card": await card(owner, "owner", level if level not in ("owner", "manager") else None, feature)}
 
 
+async def undo_all(owner: dict, actor: dict, level: str) -> list[dict]:
+    """Before loading another industry: take out every template still in use, whichever industry it came from. Undo only puts
+    back what still holds the template's words, so anything the owner or coach wrote since is kept."""
+    out = []
+    for f in FEATURES:
+        n = 0
+        while n < 20 and await _last_use(owner["_id"], f.key):
+            try:
+                await undo(owner, actor, level, f.key)
+            except Exception as e:      # noqa: BLE001 — one feature failing must not stop the rest
+                out.append({"feature": f.key, "label": f.label, "done": False,
+                            "note": f"Couldn't take out the earlier template: {e.detail if isinstance(e, HTTPException) else 'error'}"})
+                break
+            n += 1
+        if n:
+            out.append({"feature": f.key, "label": f.label, "done": True, "note": "Took out the earlier template."})
+    return out
+
+
 async def load_all(owner: dict, actor: dict, level: str) -> list[dict]:
     """A coach's "Load for them": every template that is ready, filling only what's empty. Features that need the owner's
     own choices (why customers choose you, the Win-Back offer, compliance dates) are left for the owner."""

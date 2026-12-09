@@ -6,7 +6,8 @@ Coach (or admin / super admin) — /api/coach:
     GET  /clients/{id}                 one client: progress in numbers, their template page, my notes, the change log
     PUT  /clients/{id}/industry        {industry, model}
     POST /clients/{id}/go-ahead        {on}  opens (or closes) the client's industry templates
-    POST /clients/{id}/load            "Load for them": every ready template, filling only what's empty
+    POST /clients/{id}/load            {industry?, model?, replace?} "Load for them": sets the industry picked, (with replace)
+                                       takes out the templates already used, then loads every ready template, filling only what's empty
     POST /clients/{id}/notes           {text}  a note the owner sees on their Industry templates page
     POST /suggestions                  {industry, feature, text}  a change to a template, for a super admin to approve
 
@@ -155,11 +156,31 @@ async def go_ahead(client_id: str, body: OnIn, user: dict = Depends(staff_user))
     return await client(client_id, user)
 
 
+class LoadIn(BaseModel):
+    industry: str | None = Field(default=None, min_length=2, max_length=40)
+    model: str | None = Field(default=None, max_length=20)
+    replace: bool = False      # take out the templates already used (e.g. another industry's) before loading
+
+
 @router.post("/coach/clients/{client_id}/load")
-async def load(client_id: str, user: dict = Depends(staff_user)):
+async def load(client_id: str, body: LoadIn | None = None, user: dict = Depends(staff_user)):
+    """Load the templates of the industry the coach picks (or the one already set). With replace, the templates already used are
+    taken out first, so the client's hub switches to the new industry's."""
+    body = body or LoadIn()
     owner = await _client(user, client_id)
+    removed: list[dict] = []
+    cur = te.pick_of(owner)
+    if body.industry and (body.industry != cur.get("industry") or (body.model and body.model != cur.get("model"))):
+        await te.set_pick(owner["_id"], body.industry, body.model, user, user["_level"])
+        ind = await te.industry(body.industry)
+        await bo.audit(user, user["_level"], owner["_id"], "industry", {"text": f"Set the industry to {ind['label']}"})
+        owner = await _client(user, client_id)
+    if not te.pick_of(owner).get("industry"):
+        raise HTTPException(400, "Pick the industry first.")
+    if body.replace:
+        removed = await te.undo_all(owner, user, user["_level"])
     results = await te.load_all(owner, user, user["_level"])
-    return {"results": results, **(await client(client_id, user))}
+    return {"results": removed + results, **(await client(client_id, user))}
 
 
 class NoteIn(BaseModel):

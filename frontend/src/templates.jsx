@@ -205,7 +205,7 @@ export function ViewBanner() {
 }
 
 /** The industry and business-model picker, used by the owner, the coach and the admin team. */
-export function IndustryPicker({ data, onSave, saveLabel = "Save" }) {
+export function IndustryPicker({ data, onSave, saveLabel = "Save", changeNote, children }) {
   const [industry, setIndustry] = useState(data.pick?.industry || "");
   const [model, setModel] = useState(data.pick?.model || "");
   const [q, setQ] = useState("");
@@ -232,7 +232,8 @@ export function IndustryPicker({ data, onSave, saveLabel = "Save" }) {
           <option value="">{chosen ? `Usual for this industry: ${data.models.find((m) => m.key === chosen.model)?.label}` : "Choose the industry first"}</option>
           {data.models.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
         </select></label>
-      {changing && <p className="small tp-note">Templates already used stay as they are. The new industry's templates are ready to use as soon as you save.</p>}
+      {changing && <p className="small tp-note">{changeNote || "Templates already used stay as they are. The new industry's templates are ready to use as soon as you save."}</p>}
+      {children}
       <div className="row">
         <Busy className="btn primary" disabled={!industry} run={() => onSave({ industry, model: model || null })}>{saveLabel}</Busy>
       </div>

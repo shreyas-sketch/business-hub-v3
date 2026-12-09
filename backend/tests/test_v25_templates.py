@@ -232,6 +232,27 @@ async def test_a_coach_can_load_everything_for_the_owner_who_sees_who_did_it(cli
     assert await db().approvals.count_documents({"ws": uid}) == 0
 
 
+async def test_a_coach_picks_the_industry_to_load_and_can_switch_to_another(client):
+    c, uid = await _member()
+    admin, coach = await _open(c, uid)
+    assert (await admin.post("/api/admin/templates/trading/live", json={"on": True})).status_code == 200
+    r = await coach.post(f"/api/coach/clients/{uid}/load", json={"industry": "manufacturing"})
+    assert r.status_code == 200, r.text
+    first = (await db().template_uses.distinct("industry", {"ws": uid, "undone_at": None}))
+    assert first == ["manufacturing"]
+    # switch without replace: the industry changes, but templates already used stay
+    r = await coach.post(f"/api/coach/clients/{uid}/load", json={"industry": "trading"})
+    assert r.status_code == 200 and r.json()["templates"]["pick"]["industry"] == "trading"
+    assert "manufacturing" in await db().template_uses.distinct("industry", {"ws": uid, "undone_at": None})
+    # switch with replace: the earlier ones are taken out and the new industry's are loaded
+    r = await coach.post(f"/api/coach/clients/{uid}/load", json={"industry": "trading", "replace": True})
+    assert r.status_code == 200, r.text
+    assert any(x["note"] == "Took out the earlier template." for x in r.json()["results"])
+    assert await db().template_uses.distinct("industry", {"ws": uid, "undone_at": None}) == ["trading"]
+    # the owner can't do it, and a coach can't for someone else's client
+    assert (await c.post(f"/api/coach/clients/{uid}/load", json={"industry": "trading"})).status_code in (401, 403)
+
+
 async def test_only_a_super_admin_edits_the_words_and_the_shape_stays(client):
     c, uid = await _member()
     admin, coach = await _open(c, uid)
