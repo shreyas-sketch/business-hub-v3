@@ -15,6 +15,7 @@ template_uses      {_id, ws, feature, industry, model, version, by, by_name, by_
 template_suggestions {_id, industry, feature, text, by, by_name, at, status open|done}
 coach_notes        {_id, ws, by, by_name, text, at}
 """
+import logging
 import re
 from dataclasses import dataclass
 
@@ -27,6 +28,7 @@ from .services import new_id
 from .template_features import APPLY, UNDO, TCtx, blanks_in
 
 CODE_VERSION = "1"
+log = logging.getLogger("templates")
 
 
 @dataclass(frozen=True)
@@ -120,6 +122,57 @@ def fill(value, vals: dict, noun: str = ""):
     if isinstance(value, dict):
         return {k: fill(v, vals, noun) for k, v in value.items()}
     return value
+
+
+# ───────────────────────── the blanks ─────────────────────────
+async def blank_answers(owner: dict, industry_key: str, industry_label: str, blanks: list[str]) -> dict[str, dict]:
+    """The value for each "[add ...]" blank in this business's templates: from their Knowledge Hub, else a typical value marked
+    to check (ai/blank_tasks). Kept per business and industry, so every template says the same thing. OwnerDesk pays the AI."""
+    from .ai import blank_tasks
+    from .ai.provider import cost_inr
+    from .services import track
+    ws = owner["_id"]
+    want = sorted({b for b in blanks if blank_tasks.fillable(b)})
+    if not want:
+        return {}
+    have = {d["blank"]: d async for d in db().template_blanks.find({"ws": ws, "industry": industry_key, "blank": {"$in": want}})}
+    missing = [b for b in want if b not in have][:80]
+    if missing:
+        p = await db().businesses.find_one({"owner_id": ws}) or {}
+        try:
+            r, usage = await blank_tasks.fill(p, industry_label, missing)
+        except Exception as e:  # noqa: BLE001  the blanks then stay for the owner, as before
+            log.warning("Template blanks for %s failed: %s", ws, getattr(e, "detail", e))
+            return have
+        for a in (r.get("answers") or []) if isinstance(r, dict) else []:
+            if not isinstance(a, dict):
+                continue
+            b, v = a.get("blank"), a.get("value")
+            if b not in missing or not isinstance(v, str) or not v.strip() or "[add" in v or len(v) > 200:
+                continue
+            doc = {"_id": f"{ws}:{industry_key}:{b}", "ws": ws, "industry": industry_key, "blank": b, "value": v.strip().rstrip("."),
+                   "from_hub": bool(a.get("from_hub")), "at": now()}
+            await db().template_blanks.replace_one({"_id": doc["_id"]}, doc, upsert=True)
+            have[b] = doc
+        await track("template_blanks", ws, n=len(missing), cost_inr=round(cost_inr(usage), 2) if usage else 0)
+    return have
+
+
+def put_answers(value, answers: dict):
+    if isinstance(value, str):
+        for b, d in answers.items():
+            if b in value:
+                value = value.replace(b, d["value"])
+        return value
+    if isinstance(value, list):
+        return [put_answers(v, answers) for v in value]
+    if isinstance(value, dict):
+        return {k: put_answers(v, answers) for k, v in value.items()}
+    return value
+
+
+def _check_words(blanks: list[str], answers: dict) -> list[str]:
+    return [f"{b[5:-1]}: {answers[b]['value']}" for b in blanks if b in answers and not answers[b]["from_hub"]]
 
 
 # ───────────────────────── the pick and the go-ahead ─────────────────────────
@@ -307,11 +360,17 @@ async def use(owner: dict, actor: dict, level: str, feature: str, choices: dict 
     if c["state"] not in ("ready", "used"):
         raise HTTPException(400, c.get("message") or "This template isn't available.")
     f = BY_KEY[feature]
-    result = await APPLY[feature](TCtx(owner, actor, level), c["preview"], choices or {})
+    blanks = sorted(set(blanks_in(c["preview"])))
+    answers = await blank_answers(owner, c["industry"], c["industry_label"], blanks) if blanks else {}
+    content, choices = put_answers(c["preview"], answers), put_answers(choices or {}, answers)
+    result = await APPLY[feature](TCtx(owner, actor, level), content, choices)
+    checks = _check_words(blanks, answers)
+    if checks:
+        result["summary"] += ". To check (typical values, not from the Knowledge Hub): " + "; ".join(checks[:6]) + ("; and more" if len(checks) > 6 else "")
     pick = pick_of(owner)
     doc = {"_id": new_id(), "ws": owner["_id"], "feature": feature, "industry": pick["industry"], "model": tc.model_of(pick["industry"], pick.get("model")),
            "version": c["version"], "by": actor["_id"], "by_name": actor.get("name") or actor.get("phone", ""), "by_level": level, "at": now(),
-           "summary": result["summary"], "undo": result["undo"], "undone_at": None}
+           "summary": result["summary"], "undo": result["undo"], "undone_at": None, "to_check": checks}
     await db().template_uses.insert_one(doc)
     if level in ("coach", "admin", "superadmin"):
         from .backoffice import audit
@@ -354,6 +413,16 @@ async def load_all(owner: dict, actor: dict, level: str) -> list[dict]:
     """A coach's "Load for them": every template that is ready, filling only what's empty. Features that need the owner's
     own choices (why customers choose you, the Win-Back offer, compliance dates) are left for the owner."""
     out = []
+    pre, first = [], None      # every blank of every template being loaded, filled in one AI run
+    for f in FEATURES:
+        if f.key in ("win_back", "compliance"):
+            continue
+        c = await card(owner, "owner", level, f.key)
+        if c["state"] == "ready":
+            pre += blanks_in(c["preview"])
+            first = first or c
+    if pre and first:
+        await blank_answers(owner, first["industry"], first["industry_label"], pre)
     for f in FEATURES:
         c = await card(owner, "owner", level, f.key, with_preview=False)
         if c["state"] != "ready" or f.key in ("win_back", "compliance"):
@@ -365,6 +434,31 @@ async def load_all(owner: dict, actor: dict, level: str) -> list[dict]:
         except HTTPException as e:
             out.append({"feature": f.key, "label": f.label, "done": False, "note": e.detail if isinstance(e.detail, str) else "Not done."})
     return out
+
+
+async def switch(owner: dict, actor: dict, level: str, industry_key: str | None, model: str | None, replace: bool = False) -> dict:
+    """A coach or admin loads an industry's templates. Changing the industry (or business model) replaces everything: the old
+    templates are taken out (anything edited since stays), the new ones are loaded, and every SOP nobody has edited is
+    rewritten for the new industry. With the same industry, `replace` redoes every template."""
+    cur = pick_of(owner)
+    changed = bool(industry_key) and (industry_key != cur.get("industry") or (bool(model) and model != cur.get("model")))
+    if changed:
+        await set_pick(owner["_id"], industry_key, model, actor, level)
+        owner = await db().users.find_one({"_id": owner["_id"]})
+    if not pick_of(owner).get("industry"):
+        raise HTTPException(400, "Pick the industry first.")
+    had = bool(cur.get("industry"))
+    results = []
+    if (changed and had) or replace:
+        results += await undo_all(owner, actor, level)
+    results += await load_all(owner, actor, level)
+    if changed and had:
+        from .routers.sopset import rewrite_unedited
+        n = await rewrite_unedited(owner["_id"], actor["_id"])
+        if n:
+            results.append({"feature": "sops_rewrite", "label": "SOP Writer", "done": True,
+                            "note": f"Rewriting {n} SOP{'s' if n != 1 else ''} nobody has edited, for the new industry (a few minutes)."})
+    return {"results": results, "changed": changed}
 
 
 # ───────────────────────── admin ─────────────────────────

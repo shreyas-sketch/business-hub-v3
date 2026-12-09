@@ -50,12 +50,18 @@ class PickIn(BaseModel):
 @router.put("/templates/industry")
 async def pick(body: PickIn, ctx: Ctx = Depends(get_ctx)):
     _may_use(ctx)
-    await te.set_pick(ctx.ws, body.industry, body.model, ctx.user, _level(ctx))
-    if ctx.viewer:      # a coach or admin in the client's hub
-        ind = await te.industry(body.industry) or {}
-        await bo.audit(ctx.user, ctx.viewer, ctx.ws, "industry", {"text": f"Set the industry to {ind.get('label', body.industry)}"})
     owner = await db().users.find_one({"_id": ctx.ws})
-    return await te.overview(owner, ctx.role, ctx.viewer)
+    if te.pick_of(owner).get("industry") and await db().template_uses.find_one({"ws": ctx.ws, "undone_at": None}):
+        # templates are in use: a new industry switches them all (as Load on the coach's client page does)
+        out = await te.switch(owner, ctx.user, _level(ctx), body.industry, body.model)
+        text = "Set the industry to {} and switched the templates" if out["changed"] else "Set the industry to {}"
+    else:
+        await te.set_pick(ctx.ws, body.industry, body.model, ctx.user, _level(ctx))
+        out, text = {"results": []}, "Set the industry to {}"
+    ind = await te.industry(body.industry) or {}
+    await bo.audit(ctx.user, ctx.viewer, ctx.ws, "industry", {"text": text.format(ind.get("label", body.industry))})
+    owner = await db().users.find_one({"_id": ctx.ws})
+    return {**(await te.overview(owner, ctx.role, ctx.viewer)), "results": out["results"]}
 
 
 @router.get("/templates/{feature_key}")

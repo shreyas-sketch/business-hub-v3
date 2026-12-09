@@ -146,19 +146,24 @@ async def test_undo_never_overwrites_what_the_owner_changed_since(client):
     assert (await db().businesses.find_one({"owner_id": uid}))["call_checklist"] == ["Invented own point"]
 
 
-async def test_a_website_from_a_template_cant_go_live_with_blanks(client):
+async def test_a_website_from_a_template_goes_in_complete_and_still_cant_go_live_with_a_blank(client):
     c, uid = await _member()
     _admin, coach = await _open(c, uid)
     r = await coach.post("/api/templates/website/use", json={})
     assert r.status_code == 200, r.text
+    assert "To check" in r.json()["summary"]           # typical values, not from the Knowledge Hub, are listed
     site = (await c.get("/api/site")).json()
     assert site["status"] == "draft" and "Pune" in site["content"]["headline"]
+    from app.ai.blank_tasks import fillable
+    assert not [b for b in blanks_in(site["content"]) if fillable(b)], blanks_in(site["content"])
+    use = await db().template_uses.find_one({"ws": uid, "feature": "website"})
+    assert use["to_check"]
+    # a blank put back by hand still stops it going live
+    s = await db().sites.find_one({"owner_id": uid})
+    await db().sites.update_one({"_id": s["_id"]}, {"$set": {"content.headline": s["content"]["headline"] + " [add something]"}})
     r = await c.post("/api/site/publish")
     assert r.status_code == 400 and "Fill the blanks" in r.json()["detail"]
-    s = await db().sites.find_one({"owner_id": uid})
-    import json
-    clean = json.loads(json.dumps(s["content"]).replace("[add ", "(added: "))
-    await db().sites.update_one({"_id": s["_id"]}, {"$set": {"content": clean}})
+    await db().sites.update_one({"_id": s["_id"]}, {"$set": {"content.headline": s["content"]["headline"]}})
     assert (await c.post("/api/site/publish")).status_code == 200
 
 
@@ -182,8 +187,9 @@ async def test_hsn_codes_are_suggestions_until_the_owner_confirms_them(client):
     r = await c.post("/api/quotes", json=quote)
     assert r.status_code == 200, r.text
     assert r.json()["items"][0]["hsn"] == job["hsn"]
-    # the template's terms have blanks: a quotation can't go out with them
-    r = await c.post("/api/quotes", json={**quote, "terms": ""})
+    # the template's terms went in complete; a blank typed into the terms still stops a quotation
+    assert "[add " not in ((await db().quote_settings.find_one({"_id": uid})) or {}).get("terms", "")
+    r = await c.post("/api/quotes", json={**quote, "terms": "Payment within [add days] days."})
     assert r.status_code == 400 and "blanks" in r.json()["detail"]
 
 
@@ -195,10 +201,7 @@ async def test_company_brain_drafts_are_not_used_until_the_owner_checks_them(cli
     assert len(docs) == 2
     assert await company_brain.context(uid, "drawing sample lead time material") == ""
     pol = next(d for d in docs if d["kind"] == "policy")
-    r = await c.post(f"/api/brain-docs/{pol['id']}/checked")
-    assert r.status_code == 400 and "blanks" in r.json()["detail"]
-    text = pol["text"].replace("[add ", "(filled: ")
-    assert (await c.put(f"/api/brain-docs/{pol['id']}", json={"text": text})).status_code == 200
+    assert "[add " not in pol["text"]                 # went in complete, but still a draft until someone checks it
     assert (await c.post(f"/api/brain-docs/{pol['id']}/checked")).status_code == 200
     assert "dispatch" in (await company_brain.context(uid, "dispatch delivery freight")).lower()
 
@@ -242,15 +245,19 @@ async def test_a_coach_picks_the_industry_to_load_and_can_switch_to_another(clie
     assert r.status_code == 200, r.text
     first = (await db().template_uses.distinct("industry", {"ws": uid, "undone_at": None}))
     assert first == ["manufacturing"]
-    # switch without replace: the industry changes, but templates already used stay
+    await sopset.settle()
+    # switching the industry replaces everything: the earlier ones are taken out and the new industry's are loaded
     r = await coach.post(f"/api/coach/clients/{uid}/load", json={"industry": "trading"})
     assert r.status_code == 200 and r.json()["templates"]["pick"]["industry"] == "trading"
-    assert "manufacturing" in await db().template_uses.distinct("industry", {"ws": uid, "undone_at": None})
-    # switch with replace: the earlier ones are taken out and the new industry's are loaded
-    r = await coach.post(f"/api/coach/clients/{uid}/load", json={"industry": "trading", "replace": True})
-    assert r.status_code == 200, r.text
     assert any(x["note"] == "Took out the earlier template." for x in r.json()["results"])
+    await sopset.settle()
     assert await db().template_uses.distinct("industry", {"ws": uid, "undone_at": None}) == ["trading"]
+    # the same industry again: nothing is redone unless asked
+    r = await coach.post(f"/api/coach/clients/{uid}/load", json={"industry": "trading"})
+    assert not any(x["note"] == "Took out the earlier template." for x in r.json()["results"])
+    r = await coach.post(f"/api/coach/clients/{uid}/load", json={"industry": "trading", "replace": True})
+    assert any(x["note"] == "Took out the earlier template." for x in r.json()["results"])
+    await sopset.settle()
     # the owner can't do it, and a coach can't for someone else's client
     assert (await c.post(f"/api/coach/clients/{uid}/load", json={"industry": "trading"})).status_code in (401, 403)
 
@@ -385,8 +392,46 @@ async def test_the_sop_template_writes_each_sop_in_full_without_the_owners_token
     assert await db().runs.count_documents({"user_id": uid}) == runs_before       # the owner's AI tokens weren't used
     # undo: SOPs not edited since go with their processes; an edited one stays
     edited = procs[1]
-    await db().kits.update_one({"_id": edited["sop_id"]}, {"$set": {"updated_at": now() + timedelta(minutes=1)}})
+    await db().kits.update_one({"_id": edited["sop_id"]}, {"$set": {"updated_by": uid}})
     assert (await coach.post("/api/templates/sops/undo")).status_code == 200
     m = await db().sop_maps.find_one({"_id": uid})
     assert [p["key"] for p in m["processes"]] == [edited["key"]]
     assert await db().kits.count_documents({"ws": uid, "kind": "sop"}) == 1
+
+
+async def test_switching_the_industry_rewrites_the_sops_nobody_edited(client):
+    c, uid = await _member()
+    admin, coach = await _open(c, uid)
+    assert (await admin.post("/api/admin/templates/trading/live", json={"on": True})).status_code == 200
+    assert (await coach.post(f"/api/coach/clients/{uid}/load", json={"industry": "manufacturing"})).status_code == 200
+    await sopset.settle()
+    # two SOPs the owner wrote in the SOP Writer: one left as written, one edited by hand
+    base = {"ws": uid, "kind": "sop", "inputs": {"process": "Invented process", "notes": "", "mode": "process", "function": "Sales"},
+            "created_by": uid, "created_at": now(), "updated_at": now()}
+    content = {"title": "Invented SOP", "steps": [], "function": "Sales"}
+    await db().kits.insert_many([{**base, "_id": "sop-plain", "title": "Plain", "content": content},
+                                 {**base, "_id": "sop-edited", "title": "Edited", "content": content, "updated_by": uid}])
+    template_sops = [d["_id"] async for d in db().kits.find({"ws": uid, "from_template": True})]
+    assert template_sops
+    r = await coach.post(f"/api/coach/clients/{uid}/load", json={"industry": "trading"})
+    assert r.status_code == 200, r.text
+    assert any(x["feature"] == "sops_rewrite" for x in r.json()["results"])
+    await sopset.settle()
+    assert (await db().kits.find_one({"_id": "sop-plain"})).get("rewritten_at")          # rewritten for the new industry
+    assert await db().kit_versions.count_documents({"kit_id": "sop-plain"}) == 1           # the old wording is kept
+    assert not (await db().kits.find_one({"_id": "sop-edited"})).get("rewritten_at")    # edited by hand: kept as it is
+    assert not await db().kits.count_documents({"_id": {"$in": template_sops}})          # the old template SOPs are gone
+    assert await db().kits.count_documents({"ws": uid, "from_template": True}) >= 1      # and the new industry's are written
+
+
+async def test_template_blanks_are_filled_once_and_contact_details_are_never_invented(client):
+    from app.ai import blank_tasks
+    assert not blank_tasks.fillable("[add your phone number]") and not blank_tasks.fillable("[add your email]")
+    assert blank_tasks.fillable("[add lead time]")
+    c, uid = await _member()
+    _admin, coach = await _open(c, uid)
+    assert (await coach.post(f"/api/coach/clients/{uid}/load")).status_code == 200
+    await sopset.settle()
+    n = await db().template_blanks.count_documents({"ws": uid})
+    assert n and not [d async for d in db().template_blanks.find({"ws": uid}) if d["value"].startswith("[add")]
+    assert not await db().template_blanks.find_one({"ws": uid, "blank": {"$regex": "^\\[add your (phone|email|website)"}})

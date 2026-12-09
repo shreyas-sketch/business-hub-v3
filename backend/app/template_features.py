@@ -242,7 +242,7 @@ async def undo_sops(t: TCtx, rec: dict) -> None:
         if p["key"] not in rec["keys"] or not p.get("sop_id"):
             continue
         doc = await db().kits.find_one({"_id": p["sop_id"], "ws": t.ws, "kind": "sop"})
-        if doc and doc.get("from_template") and doc.get("updated_at") == doc.get("created_at"):
+        if doc and doc.get("from_template") and not doc.get("updated_by"):     # nobody has edited it since
             await db().kits.delete_one({"_id": doc["_id"]})
         elif doc:
             keep.append(p["key"])

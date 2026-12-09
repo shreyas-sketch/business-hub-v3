@@ -232,19 +232,11 @@ async def load(client_id: str, body: LoadIn | None = None, user: dict = Depends(
     taken out first, so the client's hub switches to the new industry's."""
     body = body or LoadIn()
     owner = await _client(user, client_id)
-    removed: list[dict] = []
-    cur = te.pick_of(owner)
-    if body.industry and (body.industry != cur.get("industry") or (body.model and body.model != cur.get("model"))):
-        await te.set_pick(owner["_id"], body.industry, body.model, user, user["_level"])
+    out = await te.switch(owner, user, user["_level"], body.industry, body.model, body.replace)
+    if out["changed"]:
         ind = await te.industry(body.industry)
-        await bo.audit(user, user["_level"], owner["_id"], "industry", {"text": f"Set the industry to {ind['label']}"})
-        owner = await _client(user, client_id)
-    if not te.pick_of(owner).get("industry"):
-        raise HTTPException(400, "Pick the industry first.")
-    if body.replace:
-        removed = await te.undo_all(owner, user, user["_level"])
-    results = await te.load_all(owner, user, user["_level"])
-    return {"results": removed + results, **(await client(client_id, user))}
+        await bo.audit(user, user["_level"], owner["_id"], "industry", {"text": f"Set the industry to {ind['label']} and switched the templates"})
+    return {"results": out["results"], **(await client(client_id, user))}
 
 
 class NoteIn(BaseModel):
