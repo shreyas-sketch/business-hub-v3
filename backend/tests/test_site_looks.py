@@ -153,11 +153,68 @@ async def test_every_niche_renders_with_its_kind_of_business_words(client):
     await login(client, "9827200010")
     site = await go_live(client)
     got = (await client.get("/api/site")).json()
-    words = {"care": "Treatments and services", "bazaar": "Our menu", "works": "Capabilities", "atelier": "What we do",
-             "launch": "Pick what you need", "signboard": "What we do, and what it costs"}
+    import html
     for niche in site_looks.NICHES:
         await db().sites.update_one({"slug": site["slug"]}, {"$set": {"content": {**got["content"], "niche": niche}}})
         page = (await client.get(f"/s/{site['slug']}")).text
         d = site_looks.design_of({"slug": site["slug"], "content": {"niche": niche}}, {**PROFILE})
         assert f'class="look-{d["finish"]} hero-{d["hero"]} svc-{d["services"]} tone-{d["tone"]} lay-{d["layout"]} ' in page, niche
-        assert words[d["voice"]] in page, niche
+        assert html.escape(d["t"]["svc_h"]) in page and html.escape(d["t"]["contact_h"]) in page, niche   # the niche's own headings
+        # and the kind of business's own sections, in its own order
+        if d["voice"] == "works":
+            assert 'id="capabilities"' in page and page.index('id="capabilities"') < page.index('id="services"'), niche
+            assert 'class="how flow"' in page, niche
+        if d["voice"] == "care":
+            assert 'id="visit"' in page and page.index('id="visit"') < page.index('id="services"'), niche
+        if d["voice"] != "works":
+            assert 'id="capabilities"' not in page, niche
+
+
+def test_every_kind_of_business_has_its_own_page_plan():
+    plans = {look: site_looks.PAGE_PLAN[look] for look in site_looks.LOOKS}
+    assert len(set(plans.values())) == len(plans)                     # no two kinds share sections and order
+    assert plans["works"][0] == "capabilities" and plans["atelier"][0] == "portfolio" and plans["care"][0] == "visit"
+    assert set(site_looks.NICHE_TEXT) == set(site_looks.NICHES)         # every niche has its own headings
+    assert set(site_looks.NICHE_PHOTOS) == set(site_looks.NICHES)       # and its own pictures
+    assert len({t[1] for t in site_looks.NICHE_TEXT.values()}) == len(site_looks.NICHE_TEXT)
+
+
+def test_the_page_follows_the_coachs_industry():
+    from app.template_content import INDUSTRY_LIST
+    assert {k for k, *_ in INDUSTRY_LIST} <= set(site_looks.TEMPLATE_NICHE)   # every industry a coach can pick places the page
+    assert set(site_looks.TEMPLATE_NICHE.values()) <= set(site_looks.NICHES)
+    site = {"slug": "a", "content": {"niche": "design_studio"}}
+    assert site_looks.design_of(site, {"template_industry": "manufacturing"})["voice"] == "works"   # another look: the coach's wins
+    assert site_looks.niche_for({"slug": "a", "content": {"niche": "dental"}}, {"template_industry": "healthcare"}) == "dental"  # finer, same look
+    assert site_looks.design_of({"slug": "a", "content": {}}, {"industry": "Dental clinic", "template_industry": "food"})["voice"] == "bazaar"
+    assert site_looks.design_of(site, {"template_industry": ""})["niche"] == "design_studio"       # no industry set: as before
+
+
+def test_every_industry_gets_its_own_pictures():
+    from app import photos
+    assert photos.queries_for({}, {"industry": "Boxes"}, "manufacturing") == list(site_looks.NICHE_PHOTOS["manufacturing"])
+    assert photos.queries_for({}, {"industry": "Boxes"}, "dental") != photos.queries_for({}, {"industry": "Boxes"}, "manufacturing")
+    assert photos.queries_for({"photo_queries": ["corrugated boxes"]}, {}, "dental") == ["corrugated boxes"]   # the AI's own come first
+    assert photos.queries_for({}, {"industry": "Corrugated boxes"}, "other")[0] == "Corrugated boxes"
+
+
+async def test_a_new_industry_brings_new_pictures(client, monkeypatch):
+    from app import photos
+    from app.db import db, now
+    await login(client, "9827200011")
+    site = await go_live(client)
+    doc = await db().sites.find_one({"slug": site["slug"]})
+    started = []
+    monkeypatch.setattr(photos.settings, "pexels_api_key", "k")
+
+    async def fake(site, business):
+        started.append(business.get("template_industry"))
+    monkeypatch.setattr(photos, "refresh_stock", fake)
+    niche = site_looks.niche_for(doc, {**PROFILE})
+    doc["photos"] = {"stock_checked_at": now(), "niche": niche}
+    photos.fill_later(doc, {**PROFILE, "template_industry": ""})               # checked today, same industry: nothing
+    other = "food" if site_looks.NICHES.get(niche) != "bazaar" else "manufacturing"
+    photos.fill_later(doc, {**PROFILE, "template_industry": other})            # the coach switched it: new pictures
+    import asyncio
+    await asyncio.sleep(0)
+    assert started == [other]
