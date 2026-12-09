@@ -158,7 +158,7 @@ function SopSet({ onWritten }) {
     if (wasRunning.current && !running && d?.batch) {
       refresh();
       onWritten?.();
-      toast(`${d.batch.done} SOP${d.batch.done === 1 ? "" : "s"} written${d.batch.failed ? `, ${d.batch.failed} couldn't be written (their tokens were refunded)` : ""}`);
+      toast(`${d.batch.done} SOP${d.batch.done === 1 ? "" : "s"} written${d.batch.failed ? `, ${d.batch.failed} couldn't be written${d.batch.template ? "" : " (their tokens were refunded)"}` : ""}`);
     }
     wasRunning.current = running;
   }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -225,11 +225,12 @@ function SopSet({ onWritten }) {
               <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={b.total} aria-valuenow={b.done + b.failed}>
                 <i style={{ width: `${Math.round(((b.done + b.failed) / Math.max(b.total, 1)) * 100)}%` }} />
               </div>
-              <span className="small muted">Each SOP takes two AI tokens: the steps, then the words to use. You can leave this page.</span>
+              <span className="small muted">{b.template ? "Your industry template is writing these. Your AI tokens aren't used. You can leave this page."
+                : "Each SOP takes two AI tokens: the steps, then the words to use. You can leave this page."}</span>
             </>
           ) : (
             <span className="small muted">
-              Last batch{b.finished_at ? ` (${ago(b.finished_at)})` : ""}: {b.done} written{b.failed ? `, ${b.failed} couldn't be written — their tokens were refunded, so you can try them again` : ""}.
+              Last batch{b.finished_at ? ` (${ago(b.finished_at)})` : ""}: {b.done} written{b.failed ? (b.template ? `, ${b.failed} couldn't be written — write those in the Library` : `, ${b.failed} couldn't be written — their tokens were refunded, so you can try them again`) : ""}.
             </span>
           )}
         </div>
