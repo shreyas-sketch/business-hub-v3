@@ -2,8 +2,8 @@
 v2.5 industry templates, the owner's side, plus looking at a client's hub (coaches and admins), the saved quotation items
 (HSN/SAC confirmed by the owner) and Company Brain drafts (checked by the owner).
 
-    GET  /api/templates                      the Industry templates page
-    PUT  /api/templates/industry             {industry, model}  the owner, a manager, or a coach looking at the hub
+    GET  /api/templates                      the Industry templates page (the owner's team: only their coach, notes and changes)
+    PUT  /api/templates/industry             {industry, model}  a coach or admin looking at the hub (never the owner's team)
     GET  /api/templates/{feature}            one feature's card, with the preview
     POST /api/templates/{feature}/use        {choices}  fills only what is empty
     POST /api/templates/{feature}/undo
@@ -32,8 +32,9 @@ def _level(ctx: Ctx) -> str:
 
 
 def _may_use(ctx: Ctx) -> None:
-    if not ctx.viewer and not ctx.at_least("manager"):
-        raise HTTPException(403, "Ask the business owner or a manager to use templates.")
+    """Industry templates are for the OwnerDesk team and the owner's coach only (looking at the hub): never the owner or their team."""
+    if not ctx.viewer:
+        raise HTTPException(403, "Industry templates are set up by your coach or the OwnerDesk team.")
 
 
 @router.get("/templates")

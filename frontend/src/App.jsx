@@ -168,9 +168,11 @@ function Nav({ me, pathname }) {
     : me.user.role === "admin" ? [{ group: "Coaches & templates", items: [
       { key: "a-hubs", label: "Owners' hubs", path: "/coach" }, { key: "a-coaches", label: "Coaches", path: "/admin/coaches" },
       { key: "a-templates", label: "Industry templates", path: "/admin/templates" }] }, ...admin] : [];
-  // v2.5: the owner or a manager (or a coach/admin looking at the hub) picks the industry and uses its templates
-  const ready = me.user.role !== "coach" && me.user.role !== "admin" && (me.viewing || ["owner", "manager"].includes(me.workspace.role))
-    ? [{ group: "Ready-made", items: [{ key: "templates", label: "Industry templates", path: "/templates" }] }] : [];
+  // v2.5: a coach or admin looking at a client's hub picks the industry and uses its templates; the owner and their managers see
+  // only "Your coach" (the coach, their notes and what was changed) — never the templates
+  const ready = me.viewing ? [{ group: "Ready-made", items: [{ key: "templates", label: "Industry templates", path: "/templates" }] }]
+    : me.user.role !== "coach" && me.user.role !== "admin" && ["owner", "manager"].includes(me.workspace.role)
+      ? [{ group: "Your coach", items: [{ key: "templates", label: "Your coach", path: "/templates" }] }] : [];
   // v2.3: each engine's own page comes first in its group; an engine that opens on a later event day says so
   const groups = [...staff, ...ready, ...(me.user.role === "coach" ? [] : me.menu || []).map((g) => (g.engine
     ? { ...g, items: [{ key: `engine-${g.section}`, label: `About the ${g.group}`, path: `/engine/${g.section}` }, ...g.items] } : g))];

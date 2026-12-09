@@ -183,7 +183,7 @@ async def card(owner: dict, role: str, viewer: str | None, feature: str, with_pr
     if not f:
         raise HTTPException(404, "Not found")
     base = {"feature": f.key, "label": f.label, "what": f.what, "path": f.path, "plan_feature": f.plan}
-    if role == "staff" and not viewer:
+    if not viewer:      # only the OwnerDesk team and the owner's coach (looking at the hub) see and use templates; never the owner's own team
         return {**base, "state": "hidden"}
     pick = pick_of(owner)
     if not pick.get("industry"):
@@ -191,9 +191,7 @@ async def card(owner: dict, role: str, viewer: str | None, feature: str, with_pr
     ind = await industry(pick["industry"]) or {"label": pick["industry"], "key": pick["industry"]}
     base.update(industry=ind["key"], industry_label=ind["label"], model=tc.model_of(ind["key"], pick.get("model")),
                 model_label=tc.MODELS[tc.model_of(ind["key"], pick.get("model"))])
-    if not pick.get("unlocked"):
-        return {**base, "state": "waiting", "message": f"Your {ind['label']} templates are waiting for your coach's go-ahead."}
-    if await status_of(ind["key"]) != "live":
+    if await status_of(ind["key"]) != "live":     # no go-ahead step: owners never see templates, so the team and coaches use them as soon as the industry is live
         return {**base, "state": "not_ready", "message": f"Templates for {ind['label']} are still being checked. They show up here once they're ready."}
     content, version = await raw(ind["key"], pick.get("model"), feature)
     if not content:
@@ -219,23 +217,28 @@ async def card(owner: dict, role: str, viewer: str | None, feature: str, with_pr
 
 
 async def overview(owner: dict, role: str, viewer: str | None) -> dict:
-    """The Industry templates page: the pick, the go-ahead, every feature's state, the coach and their notes."""
+    """The Industry templates page for the team and coaches (the pick, every feature's state). The owner's own team gets only
+    their coach, the coach's notes and what was changed in their hub: templates are never shown to them."""
     from .backoffice import coaches_of
     pick = pick_of(owner)
-    cards = [await card(owner, role, viewer, f.key, with_preview=False) for f in FEATURES]
     coaches = await coaches_of(owner)
     notes = [{"text": n["text"], "by": n.get("by_name", ""), "at": n["at"].isoformat()}
              async for n in db().coach_notes.find({"ws": owner["_id"]}).sort("at", -1).limit(10)]
     changes = [{"at": a["at"].isoformat(), "by": a.get("by_name", ""), "level": a.get("by_level"), "action": a.get("action"),
                 "what": _change_words(a)} async for a in db().audit_log.find({"client": owner["_id"]}).sort("at", -1).limit(15)]
-    return {"pick": {"industry": pick.get("industry"), "model": pick.get("model"), "unlocked": bool(pick.get("unlocked")),
-                     "unlocked_by": pick.get("unlocked_by_name"), "unlocked_at": pick["unlocked_at"].isoformat() if pick.get("unlocked_at") else None},
+    if not viewer:
+        return {"templates": False, "pick": {"industry": None, "model": None, "unlocked": False, "unlocked_by": None, "unlocked_at": None},
+                "industries": [], "models": [], "suggested": None, "features": [], "used": 0, "available": 0,
+                "coaches": [{"name": c["name"], "phone": c["phone"]} for c in coaches], "notes": notes, "changes": changes, "can_pick": False}
+    cards = [await card(owner, role, viewer, f.key, with_preview=False) for f in FEATURES]
+    return {"templates": True, "pick": {"industry": pick.get("industry"), "model": pick.get("model"), "unlocked": bool(pick.get("unlocked")),
+                                        "unlocked_by":pick.get("unlocked_by_name"), "unlocked_at": pick["unlocked_at"].isoformat() if pick.get("unlocked_at") else None},
             "industries": [{"key": i["key"], "label": i["label"], "model": i["model"]} for i in await industries()],
             "models": [{"key": k, "label": v} for k, v in tc.MODELS.items()],
             "suggested": await suggest(owner["_id"]), "features": cards, "used": sum(1 for c in cards if c["state"] == "used"),
             "available": sum(1 for c in cards if c["state"] in ("ready", "used")),
             "coaches": [{"name": c["name"], "phone": c["phone"]} for c in coaches], "notes": notes, "changes": changes,
-            "can_pick": role in ("owner", "manager") or bool(viewer)}
+            "can_pick": True}
 
 
 PATH_WORDS = [(r"^/api/business$", "the Knowledge Hub basics"), (r"^/api/knowledge", "the Knowledge Hub"), (r"^/api/site", "the website"),
