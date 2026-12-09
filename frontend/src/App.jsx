@@ -432,14 +432,14 @@ export default function App() {
         </Suspense>
       </Shell>
     );
-  } else if (path === "/signup-form" && me.user.role === "owner" && !me.viewing && !me.workspace.is_team) {
-    page = <Suspense fallback={<div className="main muted">Loading…</div>}><SignupForm /></Suspense>;
-  } else if (me.signup_form?.required) {   // v2.5: a new owner answers the 13 sign-up questions first
-    page = <Navigate to="/signup-form" replace />;
   } else if (!me.progress.profile && me.user.role !== "admin" && !me.viewing && !me.workspace.is_team && path !== "/start" && path !== "/plans") {
     page = <Navigate to="/start" replace />;
   } else if (path === "/start" && !me.workspace.is_team && !me.viewing) {
     page = <Onboarding />;
+  } else if (path === "/signup-form" && me.user.role === "owner" && !me.viewing && !me.workspace.is_team) {
+    page = <Suspense fallback={<div className="main muted">Loading…</div>}><SignupForm /></Suspense>;
+  } else if (me.signup_form?.required) {   // v2.5: sign up → business info → the 13 sign-up questions → the hub
+    page = <Navigate to="/signup-form" replace />;
   } else if (publicPaths.includes(path)) {
     page = <Navigate to={me.user.role === "admin" && !me.progress.profile ? "/admin" : me.landing || "/home"} replace />;
   } else {

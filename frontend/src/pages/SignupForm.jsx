@@ -21,7 +21,11 @@ export default function SignupForm() {
 
   const questions = d.sections.flatMap((s) => s.questions.map((q) => ({ ...q, section: s })));
   const q = questions[i];
-  const leave = async () => { await refresh(); window.location.href = me.progress?.profile ? (me.landing || "/home") : "/start"; };
+  // the business info comes before the questions; after them, the brand message (first time) or the hub
+  const leave = async () => {
+    await refresh();
+    window.location.href = !me.progress?.profile ? "/start" : !me.progress?.brand ? "/brand?auto=1" : (me.landing || "/home");
+  };
 
   const check = (qq) => {
     const a = answers[qq.id];
