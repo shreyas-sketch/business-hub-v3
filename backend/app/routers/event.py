@@ -11,6 +11,7 @@ Public, no login:
   POST /api/event/runs/<token>/code        the hub's WhatsApp login code, to the number typed
   POST /api/event/runs/<token>/verify      code + email + name → account created (or logged in), the pack put inside it
 Logged in:
+  POST /api/event/runs/<token>/claim       the pack put into the logged-in account (the event link makes the account first)
   GET  /api/event/mine                     the latest pack saved into this account
 Admin (Admin → Live event):
   list, settings (open, AI on, caps, Membership-features-until), live numbers for the speaker, packs, try again
@@ -24,7 +25,7 @@ from pydantic import BaseModel, Field
 from .. import event as ev, fetch, knowledge, plans
 from ..config import settings
 from ..db import IST, db, now
-from ..security import client_ip, current_user, normalise_phone, rate_limit, require_admin
+from ..security import client_ip, current_user, normalise_phone, optional_user, rate_limit, require_admin
 from ..services import notify, track
 from .auth import VerifyIn, login_with_code, send_login_code
 
@@ -140,13 +141,25 @@ class PickIn(BaseModel):
 
 
 @router.post("/api/event/runs/{token}/brand")
-async def pick_brand(token: str, body: PickIn):
+async def pick_brand(token: str, body: PickIn, request: Request):
     run = await _run(token)
     opts = (run.get("brand") or {}).get("options") or []
     if body.pick >= len(opts):
         raise HTTPException(400, "Pick one of the brand messages shown.")
     if run.get("user_id"):
-        raise HTTPException(409, "This pack is saved in your hub — change your brand message there.")
+        # the account is made before the pack now, so the pack is saved while they are still picking: its owner may keep
+        # picking, as long as the hub's brand message is still one of the pack's (never over one they wrote or chose there)
+        user = await optional_user(request)
+        if not user or user["_id"] != run["user_id"] or user.get("team_of"):
+            raise HTTPException(409, "This pack is saved in your hub — change your brand message there.")
+        b = await db().businesses.find_one({"owner_id": user["_id"]}, {"brand": 1}) or {}
+        current = (b.get("brand") or {}).get("message")
+        if current and current not in {o.get("message") for o in opts}:
+            raise HTTPException(409, "You've changed your brand message in your hub — change it there.")
+        if current:   # already in the hub (if not, the pack's pick goes in when the rest of the pack does)
+            chosen = opts[body.pick]
+            await db().businesses.update_one({"owner_id": user["_id"]}, {"$set": {
+                "brand": {"message": chosen["message"], "pitch": chosen.get("pitch", ""), "chosen_at": now()}, "updated_at": now()}})
     await db().event_runs.update_one({"_id": run["_id"]}, {"$set": {"brand.pick": body.pick}})
     return {"pick": body.pick}
 
@@ -234,6 +247,26 @@ async def run_verify(token: str, body: SaveIn, request: Request, response: Respo
     applied = await ev.late_apply(run["_id"]) or applied       # it finished while we were saving
     pending = bool((await db().event_runs.find_one({"_id": run["_id"]}, {"apply_pending": 1}) or {}).get("apply_pending"))
     return {"ok": True, "new": created, "applied": applied, "pending": pending}
+
+
+@router.post("/api/event/runs/{token}/claim")
+async def run_claim(token: str, user: dict = Depends(current_user)):
+    """The event link makes the account first (name + WhatsApp code), so the pack goes into that account with no second code:
+    the person holds the pack's link and has already proven their WhatsApp number at login."""
+    run = await _run(token)
+    if run["status"] == "failed":
+        raise HTTPException(409, "This pack couldn't be built. Please ask the team at the desk.")
+    if not await ev.adopt(run, user):
+        raise HTTPException(409, "This pack is already saved in another account.")
+    fresh = await db().event_runs.find_one({"_id": run["_id"]})
+    applied = fresh.get("applied") or await ev.apply(fresh, user, user.get("email") or "", user.get("name") or "")
+    applied = await ev.late_apply(run["_id"]) or applied
+    pending = bool((await db().event_runs.find_one({"_id": run["_id"]}, {"apply_pending": 1}) or {}).get("apply_pending"))
+    trial = (await db().users.find_one({"_id": user["_id"]}, {"trial": 1}) or {}).get("trial") or {}
+    if "trial" not in applied and trial.get("reason") == "event" and isinstance(trial.get("until"), datetime) and trial["until"] > now():
+        # the event access came with the account (made first, from the event link): the saved card still says until when
+        applied = {**applied, "trial": "open" if plans.open_ended(trial["until"]) else trial["until"].isoformat()}
+    return {"ok": True, "applied": applied, "pending": pending}
 
 
 @router.get("/api/event/mine")

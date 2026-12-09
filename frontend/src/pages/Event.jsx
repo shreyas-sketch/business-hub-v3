@@ -1,22 +1,111 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
-import { FormError, Logo } from "../ui.jsx";
+import { FormError, Logo, useHub } from "../ui.jsx";
 import "./free.css";
 import "./day1.css";
 import "./event.css";
 import CompetitorInputs, { cleanCompetitors } from "../components/Competitors.jsx";
+import SignupForm from "./SignupForm.jsx";
 
-/* The live event link, no login: /event?e=CODE → website + GST + 3 taps → the pack builds in front of them →
-   "Save it" with email + WhatsApp code → their hub, with everything inside. The server keeps the pack. */
+/* The live event link: /event?e=CODE → create the account (name + WhatsApp number, code on WhatsApp) → the 13 sign-up
+   questions → website + GST + 3 taps → the pack builds in front of them and goes straight into their hub.
+   The server keeps the pack. Someone who opens a pack link without being logged in can still save it with the code. */
 
-function Frame({ children, wide }) {
+function Frame({ children, wide, foot }) {
   return (
     <div className={`public d1 ev${wide ? " ev-wide" : ""}`}>
       <header><span className="mark"><Logo h={40} /></span></header>
       {children}
-      <p className="small muted d1-foot">No login until you choose to save. Nothing is sent to anyone from this page.</p>
+      <p className="small muted d1-foot">{foot || "Nothing is sent to anyone from this page."}</p>
     </div>
+  );
+}
+
+const tenDigits = (raw) => raw.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+
+/** Step 1 of the event link: the account. Name and WhatsApp number are both required; the code comes on WhatsApp. */
+function AccountStep({ form, onDone }) {
+  const [f, setF] = useState({ name: "", phone: "" });
+  const [sent, setSent] = useState(null);
+  const [code, setCode] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const digits = tenDigits(f.phone);
+  const send = async (e) => {
+    e?.preventDefault();
+    if (f.name.trim().length < 2) { setErr("Type your name."); return; }
+    if (!/^[6-9]\d{9}$/.test(digits)) { setErr("Type your 10-digit WhatsApp number."); return; }
+    setBusy(true); setErr("");
+    try { setSent(await api("/auth/otp", { method: "POST", body: { phone: digits } })); setCode(""); }
+    catch (e2) { setErr(e2.message); } finally { setBusy(false); }
+  };
+  const verify = async (e) => {
+    e.preventDefault(); setBusy(true); setErr("");
+    try {
+      await api("/auth/verify", { method: "POST", body: { phone: digits, code, name: f.name.trim(), cohort: form.event, src: "event" } });
+      await onDone();
+    } catch (e2) { setErr(e2.message); setBusy(false); }
+  };
+  return (
+    <Frame foot="Your WhatsApp number is only used for your login code and your own hub's messages.">
+      <section className="panel d1-sheet">
+        <span className="kicker">{form.name || "OwnerDesk"} · create your account</span>
+        <h1>Start with your <em>account</em>.</h1>
+        <p className="sub">Your name and WhatsApp number. We send a 6-digit code on WhatsApp to check it's you — then a few quick questions, and the hub builds your pack.</p>
+        {!sent ? (
+          <form className="stack" onSubmit={send}>
+            <Field2 label="Your name"><input className="input" autoComplete="name" maxLength={80} required value={f.name}
+              onChange={(e) => { setErr(""); setF({ ...f, name: e.target.value }); }} placeholder="Asha Mehta" /></Field2>
+            <Field2 label="WhatsApp number" hint="The login code comes here on WhatsApp.">
+              <input className="input" inputMode="tel" autoComplete="tel" maxLength={18} required value={f.phone}
+                onChange={(e) => { setErr(""); setF({ ...f, phone: e.target.value }); }} placeholder="98200 00000" />
+            </Field2>
+            <FormError msg={err} />
+            <button className="btn primary ev-go" disabled={busy}>{busy ? "Sending…" : "Send my code on WhatsApp"}</button>
+          </form>
+        ) : (
+          <form className="stack" onSubmit={verify}>
+            <p className="small muted">Sent on {sent.via?.includes("sms") ? "SMS" : "WhatsApp"} to {f.phone}. It works for 10 minutes.</p>
+            {sent.dev_code && <p className="prompt mono">Development mode — code: {sent.dev_code}</p>}
+            <input className="input mono" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="6-digit code" aria-label="6-digit code"
+              value={code} onChange={(e) => { setErr(""); setCode(e.target.value.replace(/\D/g, "")); }} autoFocus style={{ letterSpacing: ".3em", fontSize: 20 }} />
+            <FormError msg={err} />
+            <div className="row">
+              <button className="btn primary" disabled={busy || code.length !== 6}>{busy ? "Checking…" : "Create my account"}</button>
+              <button type="button" className="btn ghost" disabled={busy} onClick={() => send()}>Send a new code</button>
+              <button type="button" className="btn ghost" disabled={busy} onClick={() => { setSent(null); setErr(""); }}>Change number</button>
+            </div>
+          </form>
+        )}
+      </section>
+    </Frame>
+  );
+}
+
+/** The event link's steps: account → the 13 questions → the pack form. Team logins, coaches and admins skip the questions. */
+function Form() {
+  const { me, refresh } = useHub();
+  const [params] = useSearchParams();
+  const code = params.get("e") || "";
+  const [form, setForm] = useState(null);
+  const [answered, setAnswered] = useState(false);
+  useEffect(() => { api(`/event/form?e=${encodeURIComponent(code)}`).then(setForm).catch(() => setForm({ valid: false })); }, [code]);
+  if (!form) return <Frame><section className="panel d1-sheet"><p className="muted">Loading…</p></section></Frame>;
+  if (!form.valid || !form.open) return <Closed form={form} />;
+  if (!me) return <AccountStep form={form} onDone={refresh} />;
+  const asks = me.user?.role === "owner" && !me.workspace?.is_team && !me.viewing && !me.signup_form?.done;
+  if (asks && !answered) return <div className="ev-signup"><SignupForm onDone={() => setAnswered(true)} doneButton="Build my pack" /></div>;
+  return <PackForm form={form} />;
+}
+
+function Closed({ form }) {
+  return (
+    <Frame><section className="panel d1-sheet">
+      <span className="kicker">OwnerDesk · event</span>
+      <h1>{form.valid ? <>This link is <em>closed</em> right now.</> : <>This link isn't <em>valid</em>.</>}</h1>
+      <p className="sub">{form.valid ? "It opens when the speaker starts the session. Keep this page and refresh it then." : "Please scan the code shown in the hall again."}</p>
+    </section></Frame>
   );
 }
 
@@ -30,17 +119,13 @@ function Seg({ label, value, options, onChange }) {
 
 const GST_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
-function Form() {
-  const [params] = useSearchParams();
+function PackForm({ form }) {
   const nav = useNavigate();
-  const code = params.get("e") || "";
-  const [form, setForm] = useState(null);
   const [v, setV] = useState({ website: "", noSite: false, business_name: "", about: "", city: "", gstin: "", noGst: false, state: "",
     entity: "", gst_scheme: "monthly", staff: "", consent: false, competitors: [""] });
   const [gst, setGst] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api(`/event/form?e=${encodeURIComponent(code)}`).then(setForm).catch(() => setForm({ valid: false })); }, [code]);
   const g = v.gstin.replace(/\s+/g, "").toUpperCase();
   useEffect(() => {
     if (v.noGst || !GST_RE.test(g)) { setGst(null); return undefined; }
@@ -54,17 +139,7 @@ function Form() {
     return () => { stop = true; };
   }, [g, v.noGst]);  // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!form) return <Frame><section className="panel d1-sheet"><p className="muted">Loading…</p></section></Frame>;
-  if (!form.valid || !form.open) {
-    return (
-      <Frame><section className="panel d1-sheet">
-        <span className="kicker">OwnerDesk · event</span>
-        <h1>{form.valid ? <>This link is <em>closed</em> right now.</> : <>This link isn't <em>valid</em>.</>}</h1>
-        <p className="sub">{form.valid ? "It opens when the speaker starts the session. Keep this page and refresh it then." : "Please scan the code shown in the hall again."}</p>
-      </section></Frame>
-    );
-  }
-  const set = (patch) => { setV({ ...v, ...patch }); setErr(""); };
+  const set =(patch) => { setV({ ...v, ...patch }); setErr(""); };
   const needState = v.noGst || (gst?.valid && !gst.state);
   const submit = async () => {
     setErr("");
@@ -92,7 +167,7 @@ function Form() {
       <section className="panel d1-sheet">
         <span className="kicker">{form.name || "OwnerDesk"} · your pack</span>
         <h1>Your business, built in about a <em>minute</em>.</h1>
-        <p className="sub">Type your website and GST number. The hub builds your compliance calendar, checks your website, picks up your brand colours and starts your Knowledge Hub{form.ai ? " — then writes your brand message, a new website and ways to get more leads" : ""}. No login yet.</p>
+        <p className="sub">Type your website and GST number. The hub builds your compliance calendar, checks your website, picks up your brand colours and starts your Knowledge Hub{form.ai ? " — then writes your brand message, a new website and ways to get more leads" : ""}. It all goes straight into your hub.</p>
 
         <div className="stack">
           <Field2 label="Your website">
@@ -186,8 +261,11 @@ function Card({ title, area, step, children }) {
 const fmt = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
 function Pack() {
+  const { me } = useHub();
   const { token } = useParams();
   const [run, setRun] = useState(null);
+  const [claimErr, setClaimErr] = useState("");
+  const claiming = useRef(false);
   const [gone, setGone] = useState(false);
   const [pickBusy, setPickBusy] = useState(false);
   const [save, setSave] = useState(false);
@@ -216,6 +294,14 @@ function Pack() {
     return () => { stop = true; clearTimeout(timer); };
   }, [token, kick]);
   useEffect(() => { if (save) saveRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [save]);
+  // logged in (the account was made first): the pack goes into their hub as soon as it exists, no second code
+  useEffect(() => {
+    if (!me || !run || run.saved || run.status === "failed" || claiming.current) return;
+    claiming.current = true;
+    api(`/event/runs/${token}/claim`, { method: "POST" })
+      .then((r) => { setSaved(r); setRun((cur) => ({ ...cur, saved: true, pending: r.pending })); setKick((k) => k + 1); })
+      .catch((e) => setClaimErr(e.message));
+  }, [me, run, token]);
   if (gone) return <Frame><section className="panel d1-sheet"><h1>We couldn't find this <em>pack</em>.</h1><p className="sub">Open the event link again.</p></section></Frame>;
   if (!run) return <Frame><section className="panel d1-sheet"><p className="muted">Loading…</p></section></Frame>;
   if (run.status === "failed") return <Frame><section className="panel d1-sheet"><h1>This pack couldn't be <em>built</em>.</h1><p className="sub">{run.error}</p></section></Frame>;
@@ -279,7 +365,7 @@ function Pack() {
           {run.brand?.options?.length > 0 && <>
             <p className="small muted">Pick the one that sounds like you. Your poster changes with it.</p>
             <div className="stack ev-options">{run.brand.options.map((o, i) => (
-              <button key={i} type="button" className={`ev-option${pick === i ? " on" : ""}`} aria-pressed={pick === i} disabled={pickBusy || run.saved} onClick={() => doPick(i)}>
+              <button key={i} type="button" className={`ev-option${pick === i ? " on" : ""}`} aria-pressed={pick === i} disabled={pickBusy || (run.saved && !me)}onClick={() => doPick(i)}>
                 <b>{o.message}</b><span className="small muted">{o.pitch}</span>
               </button>))}</div>
           </>}
@@ -316,14 +402,16 @@ function Pack() {
       </div>
 
       <section className="panel d1-sheet ev-save" ref={saveRef}>
-        {run.saved ? <Saved applied={saved?.applied} pending={run.pending} /> : !save ? (
+        {run.saved ? <Saved applied={saved?.applied} pending={run.pending} /> : me ? (
+          claimErr ? <FormError msg={claimErr} /> : <p className="small muted">Putting your pack into your hub…</p>
+        ) : !save ? (
           <div className="row between">
             <div className="stack" style={{ gap: 4 }}><b className="ev-save-t">Keep all of this in your own hub.</b><span className="small muted">Free. Your WhatsApp number and email, and a 6-digit code on WhatsApp.</span></div>
             <button className="btn primary" onClick={() => setSave(true)}>Save it to my hub</button>
           </div>
         ) : <SaveForm token={token} building={!["done", "failed"].includes(run.status)} onSaved={(r) => { setSaved(r); setRun({ ...run, saved: true, pending: r.pending }); setKick((k) => k + 1); }} />}
       </section>
-      {!run.saved && !save && <div className="ev-sticky"><button className="btn primary" onClick={() => setSave(true)}>Save it to my hub</button></div>}
+      {!run.saved && !save && !me && <div className="ev-sticky"><button className="btn primary" onClick={() => setSave(true)}>Save it to my hub</button></div>}
     </Frame>
   );
 }

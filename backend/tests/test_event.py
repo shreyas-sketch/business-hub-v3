@@ -245,14 +245,52 @@ async def test_website_and_gst_build_the_pack_then_the_code_puts_it_in_a_new_acc
     qr = await client.get("/api/site/qr.png")
     assert qr.status_code == 200 and qr.content.startswith(b"\x89PNG")
 
-    # once saved, it's theirs: another number can't take it, and the brand pick is changed in the hub
+    # once saved, it's theirs: another number can't take it or change the pick; the owner can still re-pick while the hub's
+    # message is one of the pack's, and not once they've written their own in the hub
     other = await new_owner("9833033333")
     r = await other.post(f"/api/event/runs/{made['token']}/code", json={"phone": "9833033333"})
     assert r.status_code == 409
-    assert (await client.post(f"/api/event/runs/{made['token']}/brand", json={"pick": 0})).status_code == 409
+    assert (await other.post(f"/api/event/runs/{made['token']}/brand", json={"pick": 0})).status_code == 409
+    assert (await other.post(f"/api/event/runs/{made['token']}/claim")).status_code == 409
+    assert (await client.post(f"/api/event/runs/{made['token']}/brand", json={"pick": 0})).status_code == 200
+    b = await db().businesses.find_one({"owner_id": user["_id"]})
+    assert b["brand"]["message"] == v["brand"]["options"][0]["message"]
+    await db().businesses.update_one({"owner_id": user["_id"]}, {"$set": {"brand.message": "Our own line, written in the hub"}})
+    assert (await client.post(f"/api/event/runs/{made['token']}/brand", json={"pick": 1})).status_code == 409
     live = (await admin.get(f"/api/admin/event/{CODE}/live")).json()
     assert live["runs"]["saved"] == 1 and live["accounts"] == 1 and live["demos"]["lead"]["Website live"] == 1
     assert live["demos"]["operations"]["Compliance calendars"] == 1 and live["seconds"]["everything_median"] is not None
+
+
+async def test_account_first_then_the_pack_goes_in_with_no_second_code(client):
+    """The event link now makes the account first (name + WhatsApp code, with the cohort), then the 13 questions, then the
+    pack: the pack is claimed by the logged-in account, even while it's still being written."""
+    await open_event()
+    assert (await client.post("/api/event/runs/nope/claim")).status_code == 401          # not logged in
+    otp = (await client.post("/api/auth/otp", json={"phone": "98330 44444"})).json()
+    r = await client.post("/api/auth/verify", json={"phone": "9833044444", "code": otp["dev_code"], "name": "Ravi Kulkarni", "cohort": CODE, "src": "event"})
+    assert r.status_code == 200 and r.json()["new"]
+    user = await db().users.find_one({"phone": "+919833044444"})
+    assert user["name"] == "Ravi Kulkarni" and user["cohort"] == CODE and user["trial"]["reason"] == "event"
+    assert (await client.get("/api/me")).json()["signup_form"]["done"] is False
+    with site_server() as site:
+        made = await make(client, form(site))
+        early = await client.post(f"/api/event/runs/{made['token']}/claim")              # saved before it's built
+        assert early.status_code == 200 and early.json()["pending"]
+        assert early.json()["applied"]["trial"]          # the saved card still says until when Membership features are open
+        assert await ev.drain() >= 1
+    run = await db().event_runs.find_one({"token": made["token"]})
+    assert run["user_id"] == user["_id"] and not run.get("apply_pending")
+    b = await db().businesses.find_one({"owner_id": user["_id"]})
+    assert b["name"] == "Kaveri Home Appliances" and b["whatsapp"] == "9833044444" and b["brand"]["message"]
+    again = await client.post(f"/api/event/runs/{made['token']}/claim")                 # a second claim changes nothing
+    assert again.status_code == 200
+    # an existing account with no name gets the one typed on the event link
+    await db().users.update_one({"_id": user["_id"]}, {"$set": {"name": ""}})
+    otp = (await client.post("/api/auth/otp", json={"phone": "9833044444"})).json()
+    r = await client.post("/api/auth/verify", json={"phone": "9833044444", "code": otp["dev_code"], "name": "Ravi K"})
+    assert r.status_code == 200 and not r.json()["new"]
+    assert (await db().users.find_one({"_id": user["_id"]}))["name"] == "Ravi K"
 
 
 async def test_an_existing_account_keeps_what_it_has(client):

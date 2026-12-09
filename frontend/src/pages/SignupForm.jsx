@@ -7,8 +7,9 @@ import "./signup.css";
  * v2.5: the 13-question sign-up form, right after a new owner signs up (filled on the welcome call before the event).
  * Opening screen → one question at a time (Next / Back, Submit on the last) → closing screen.
  * The answers go to their coach, who downloads them as a PDF.
+ * `onDone`: the live event link shows it right after the account is made, and carries on to the pack form instead of the hub.
  */
-export default function SignupForm() {
+export default function SignupForm({ onDone, doneButton }) {
   const { me, refresh } = useHub();
   const [d, setD] = useState(null);
   const [answers, setAnswers] = useState({});
@@ -24,6 +25,7 @@ export default function SignupForm() {
   // the business info comes before the questions; after them, the brand message (first time) or the hub
   const leave = async () => {
     await refresh();
+    if (onDone) { onDone(); return; }
     window.location.href = !me.progress?.profile ? "/start" : !me.progress?.brand ? "/brand?auto=1" : (me.landing || "/home");
   };
 
@@ -104,7 +106,7 @@ export default function SignupForm() {
           <>
             <h1>{d.closing.title}</h1>
             <p className="sub">{d.closing.line}</p>
-            <button className="btn primary" onClick={leave}>{d.closing.button}</button>
+            <button className="btn primary" onClick={leave}>{doneButton || d.closing.button}</button>
           </>
         )}
       </div>

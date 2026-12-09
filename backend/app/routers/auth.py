@@ -101,6 +101,9 @@ async def login_with_code(phone: str, body: VerifyIn, request: Request, response
         user, created = await _create_user(phone, body)
     elif not user.get("team_of"):
         user = await _accept_team_invite(user)
+    if not created and not user.get("name") and (body.name or "").strip():   # the event link asks for the name with the number
+        user["name"] = " ".join(body.name.split())[:80]
+        await db().users.update_one({"_id": user["_id"]}, {"$set": {"name": user["name"]}})
     if user.get("disabled"):
         raise HTTPException(403, "This account has been paused. Please contact the Business AI team.")
     # ADMIN_PHONES / SUPERADMIN_PHONES and the coaches list are the single source of truth
