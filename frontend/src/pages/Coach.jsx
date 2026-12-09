@@ -75,6 +75,7 @@ export function CoachClient() {
   const [err, setErr] = useState("");
   const [results, setResults] = useState(null);
   const [note, setNote] = useState("");
+  const [replace, setReplace] = useState(false);
   React.useEffect(() => { api(`/coach/clients/${id}`).then(setD).catch((e) => setErr(e.message)); }, [id]);
   if (err && !d) return <Sheet kicker="Coach · Client" id="C-02" title={<>Client not <em>found</em>.</>} sub={err}><Link className="btn" to="/coach">Back to my clients</Link></Sheet>;
   if (!d) return <Sheet kicker="Coach · Client" id="C-02" title="Loading…"><Loading /></Sheet>;
@@ -92,23 +93,28 @@ export function CoachClient() {
 
       <div className="grid2" style={{ alignItems: "start" }}>
         <div className="panel">
-          <span className="label">Industry</span>
+          <span className="label">Load an industry's templates</span>
           {c.what_you_do && <p className="small">What they wrote: “{c.what_you_do}”</p>}
-          <IndustryPicker data={t} saveLabel="Save the industry"
-            onSave={async (body) => { setD(await api(`/coach/clients/${c.id}/industry`, { method: "PUT", body })); toast("Saved"); }} />
+          {t.pick.industry && <p className="small">Now loaded: <b>{t.industries.find((i) => i.key === t.pick.industry)?.label || t.pick.industry}</b> · {t.available} ready, {t.used} used.</p>}
+          <IndustryPicker data={t} saveLabel="Load these templates for them"
+            changeNote="Switching industry: tick the box below to take out the templates already used, so their hub gets the new industry's instead."
+            onSave={async (body) => {
+              const r = await api(`/coach/clients/${c.id}/load`, { method: "POST", body: { ...body, replace } });
+              setResults(r.results); setD(r); setReplace(false); toast("Templates loaded");
+            }}>
+            {t.used > 0 && (
+              <label className="row small" style={{ gap: 8 }}>
+                <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
+                Replace the {t.used} templates already used (take them out first)
+              </label>
+            )}
+          </IndustryPicker>
+          <p className="small muted">Loading fills only what's empty in their hub. Taking a template out keeps anything the owner has changed since. Win-Back and the compliance calendar need choices only the owner can make: open their hub and use those two with them. The owner never sees the templates, only what they fill in.</p>
         </div>
         <div className="panel">
-          <span className="label">Templates</span>
-          {!t.pick.industry ? <p className="small muted">Pick the industry first.</p> : (
-            <>
-              <p className="small">{t.available} ready, {t.used} used. The owner never sees the templates, only what they fill in.</p>
-              <Busy className="btn primary" run={async () => { const r = await api(`/coach/clients/${c.id}/load`, { method: "POST" }); setResults(r.results); setD(r); toast("Done"); }}>
-                Load the ready templates for them</Busy>
-              <p className="small muted">Loading fills only what's empty in their hub, and each one can be undone. Win-Back and the compliance calendar need choices only the owner can make: open their hub and use those two with them.</p>
-            </>
-          )}
-          {results && (
-            <ul className="tp-list small">{results.map((r) => <li key={r.feature}><b>{r.label}</b>: {r.done ? r.note : <span className="muted">{r.note || "Not done"}</span>}</li>)}</ul>
+          <span className="label">What loading did</span>
+          {!results ? <p className="small muted">Pick the industry and press Load. What was filled, taken out or skipped shows here.</p> : (
+            <ul className="tp-list small">{results.map((r, i) => <li key={`${r.feature}-${i}`}><b>{r.label}</b>: {r.done ? r.note : <span className="muted">{r.note || "Not done"}</span>}</li>)}</ul>
           )}
         </div>
       </div>
