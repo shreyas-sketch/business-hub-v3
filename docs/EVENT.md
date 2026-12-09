@@ -4,14 +4,19 @@ What it is, how to run it, and what was tested. Not deployed.
 
 ## What an attendee does
 
-1. Scans the QR on the projector (or opens `APP_URL/event?e=<CODE>`). No login.
-2. Types their website and GST number, then three quick taps:
+1. Scans the QR on the projector (or opens `APP_URL/event?e=<CODE>`, the link shared from the hub).
+2. **Creates the account first**: name and WhatsApp number (both required), then the 6-digit code on WhatsApp. The account
+   joins the event's cohort, and Membership features stay open until the event's last day. Someone already logged in skips this.
+3. Answers the **13 sign-up questions** (the v2.5 sign-up form; skipped if already answered, and for team logins, coaches and admins).
+4. Types their website and GST number, then three quick taps:
    - GST filed every month or every quarter;
    - how many people work with them;
    - only when the GST number can't tell (a firm, a company): partnership or LLP, private limited or one-person company.
-3. Presses **Build my pack**. In about 5 seconds the first things are on screen; the rest is written over the next minute.
-4. Presses **Save it to my hub**: name, email, WhatsApp number, the 6-digit code on WhatsApp. The account is created (or they
-   are logged in) with everything inside, and Membership features stay open until the event's last day.
+5. Presses **Build my pack**. In about 5 seconds the first things are on screen; the rest is written over the next minute. The
+   pack goes straight into their hub (`POST /api/event/runs/<token>/claim`), with no second code; they can still change the brand
+   message pick on the pack page while the hub's message is one of the pack's.
+
+A pack link opened without being logged in still offers the old **Save it to my hub** (name, email, WhatsApp code).
 
 ## What the pack holds
 

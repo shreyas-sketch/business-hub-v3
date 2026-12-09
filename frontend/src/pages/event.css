@@ -76,3 +76,6 @@
   .ev-kv { grid-template-columns: 1fr; }
   .ev-go { width: 100%; }
 }
+
+/* the 13 sign-up questions inside the event link: centred like the event's other screens */
+.ev-signup .signup-form .title-sheet { margin-left: auto; margin-right: auto; margin-top: 32px; }
