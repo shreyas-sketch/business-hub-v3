@@ -329,6 +329,7 @@ async def me(request: Request, user: dict = Depends(current_user)):
     approvals = await db().approvals.count_documents({"ws": ws, "status": "pending"}) if role != "staff" else 0
     my_tasks = await db().tasks.count_documents({"ws": ws, "assignee_id": user["_id"], "status": "open"})
     from .. import knowledge
+    from . import signup_form
     from .dashboard import landing_for
     kh = (await knowledge.completeness_for(ws, business))["percent"] if business else 0
     return {
@@ -357,6 +358,7 @@ async def me(request: Request, user: dict = Depends(current_user)):
         "site": {"slug": site["slug"], "status": site["status"], "url": site_url(site["slug"])} if site else None,
         "invite_link": invite_link(owner) if role == "owner" and not viewing else None,
         "viewing": viewing,
+        "signup_form": await signup_form.state(owner, role, level, viewing),
         "notices": notices,
         "approvals_waiting": approvals,
         "my_open_tasks": my_tasks,

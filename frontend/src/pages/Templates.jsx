@@ -45,6 +45,11 @@ export default function Templates() {
       <Sheet kicker="Setup · Your coach" id="T-01" title={<>Your coach and what <em>changed</em>.</>}
         sub="Your coach and the OwnerDesk team help set up your hub. Every change they make is listed here, and you can change anything back.">
         <CoachAndChanges d={d} />
+        {!me.workspace.is_team && <div className="panel">
+          <span className="label">Your sign-up answers</span>
+          <p className="small muted">The 13 questions about your business. Your coach uses them to prepare your blueprint.</p>
+          <a className="btn sm" href="/signup-form">{me.signup_form?.done ? "Look at or change my answers" : "Answer the 13 questions"}</a>
+        </div>}
       </Sheet>
     );
   }
