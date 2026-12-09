@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, ago, day, localPhone } from "../api.js";
+import { api, ago, localPhone } from "../api.js";
 import { Busy, Field, FormError, Sheet, useHub, useLoad } from "../ui.jsx";
 import { Empty, Loading, Pill } from "../v2.jsx";
 import { FeatureStates, IndustryPicker } from "../templates.jsx";
@@ -18,7 +18,7 @@ export function CoachClients() {
   return (
     <Sheet kicker={admin ? "OwnerDesk team · Owners' hubs" : "Coach · My clients"} id="C-01"
       title={admin ? <>Every owner's <em>hub</em>.</> : list.length ? <>{list.length} {list.length === 1 ? "client" : "clients"} in your <em>care</em>.</> : <>Your <em>clients</em>.</>}
-      sub="Open a client to see their progress, set their industry, give the go-ahead for their templates and leave notes. “Open their hub” shows their OwnerDesk exactly as they see it.">
+      sub="Open a client to see their progress, set their industry, load their industry templates and leave notes. “Open their hub” shows their OwnerDesk exactly as they see it. Only you and the OwnerDesk team see templates; owners never do.">
       <form className="tp-search" onSubmit={(e) => { e.preventDefault(); setSearch(q.trim()); }}>
         <input className="input" value={q} maxLength={60} placeholder="Search by business, name or phone" onChange={(e) => setQ(e.target.value)} aria-label="Search clients" />
         <button className="btn" type="submit">Search</button>
@@ -34,7 +34,7 @@ export function CoachClients() {
               <td><Link to={`/coach/clients/${c.id}`}><b>{c.business || c.name || localPhone(c.phone)}</b></Link>
                 <div className="small muted">{c.name}{c.city ? ` · ${c.city}` : ""} · {c.plan}{c.cohort ? ` · ${c.cohort}` : ""}</div></td>
               <td data-l="Industry" className="small">{c.industry || <span className="muted">Not picked</span>}</td>
-              <td data-l="Templates">{!c.industry ? <Pill kind="warn">Pick the industry</Pill> : c.unlocked ? <Pill kind="on">Open · {c.templates_used} used</Pill> : <Pill kind="warn">Waiting for go-ahead</Pill>}</td>
+              <td data-l="Templates">{!c.industry ? <Pill kind="warn">Pick the industry</Pill> : <Pill kind="on">{c.templates_used} used</Pill>}</td>
               <td data-l="Setup" className="small">Knowledge Hub {c.knowledge_percent}% · website {c.website === "live" ? "live" : c.website === "draft" ? "draft" : "not made"}</td>
               <td data-l="Last seen" className="small muted">{c.last_seen ? ago(c.last_seen) : "Never"}</td>
               <td><Link className="btn sm" to={`/coach/clients/${c.id}`}>Open</Link></td>
@@ -98,21 +98,13 @@ export function CoachClient() {
             onSave={async (body) => { setD(await api(`/coach/clients/${c.id}/industry`, { method: "PUT", body })); toast("Saved"); }} />
         </div>
         <div className="panel">
-          <span className="label">Go-ahead</span>
-          {!t.pick.industry ? <p className="small muted">Pick the industry first.</p> : t.pick.unlocked ? (
+          <span className="label">Templates</span>
+          {!t.pick.industry ? <p className="small muted">Pick the industry first.</p> : (
             <>
-              <p className="small">The templates are open{t.pick.unlocked_by ? ` (by ${t.pick.unlocked_by}${t.pick.unlocked_at ? `, ${day(t.pick.unlocked_at)}` : ""})` : ""}. {t.available} ready, {t.used} used.</p>
-              <div className="row">
-                <Busy className="btn primary" run={async () => { const r = await api(`/coach/clients/${c.id}/load`, { method: "POST" }); setResults(r.results); setD(r); toast("Done"); }}>
-                  Load the ready templates for them</Busy>
-                <Busy className="btn ghost" run={async () => { if (!window.confirm("Close the templates for this client?")) return; setD(await api(`/coach/clients/${c.id}/go-ahead`, { method: "POST", body: { on: false } })); }}>Close the templates</Busy>
-              </div>
-              <p className="small muted">Loading fills only what's empty in their hub, and each one can be undone. Win-Back and the compliance calendar are left for the owner, because they need the owner's own choices.</p>
-            </>
-          ) : (
-            <>
-              <p className="small">The owner sees their templates only after your go-ahead. One go-ahead opens all of them.</p>
-              <Busy className="btn primary" run={async () => { setD(await api(`/coach/clients/${c.id}/go-ahead`, { method: "POST", body: { on: true } })); toast("Templates opened. The owner gets a notice."); }}>Give the go-ahead</Busy>
+              <p className="small">{t.available} ready, {t.used} used. The owner never sees the templates, only what they fill in.</p>
+              <Busy className="btn primary" run={async () => { const r = await api(`/coach/clients/${c.id}/load`, { method: "POST" }); setResults(r.results); setD(r); toast("Done"); }}>
+                Load the ready templates for them</Busy>
+              <p className="small muted">Loading fills only what's empty in their hub, and each one can be undone. Win-Back and the compliance calendar need choices only the owner can make: open their hub and use those two with them.</p>
             </>
           )}
           {results && (
@@ -126,7 +118,7 @@ export function CoachClient() {
       <div className="grid2" style={{ alignItems: "start" }}>
         <div className="panel">
           <span className="label">Notes for the owner</span>
-          <p className="small muted">The owner sees these on their Industry templates page.</p>
+          <p className="small muted">The owner sees these on their Your coach page.</p>
           <textarea className="textarea" maxLength={1000} value={note} aria-label="New note" placeholder="e.g. Fill in your prices in the Knowledge Hub before our next call." onChange={(e) => setNote(e.target.value)} />
           <Busy className="btn sm" disabled={note.trim().length < 2} run={async () => { setD(await api(`/coach/clients/${c.id}/notes`, { method: "POST", body: { text: note.trim() } })); setNote(""); toast("Note saved"); }}>Save the note</Busy>
           {t.notes.map((n, i) => <div key={i} className="tp-row"><p className="small" style={{ margin: 0, whiteSpace: "pre-wrap" }}>{n.text}</p><span className="small muted">{n.by} · {ago(n.at)}</span></div>)}

@@ -202,7 +202,7 @@ async def notify_owner_once(owner_id: str, by: dict, lvl: str | None) -> None:
     # "Your coach Priya …" reads well; the team's names are in the change log ("The OwnerDesk team Invented …" didn't)
     name = (by.get("name") or "").split(" ")[0] if lvl == "coach" else ""
     who = "Your coach" if lvl == "coach" else "The OwnerDesk team"
-    text = f"{who}{' ' + name if name else ''} made changes in your hub today. See them on the Industry templates page."
+    text = f"{who}{' ' + name if name else ''} made changes in your hub today. See them on the Your coach page."
     try:
         await db().notices.insert_one({"_id": key, "user_id": owner_id, "text": text, "read": False, "at": now()})
     except Exception:  # noqa: BLE001  already told today (duplicate key)

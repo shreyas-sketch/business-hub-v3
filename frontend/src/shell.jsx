@@ -49,8 +49,9 @@ export function allPages(me) {
   if (me.user.role === "coach") return [{ key: "c-clients", label: "My clients", path: "/coach", what: "The owners given to you", group: "Coach" }];
   const staff = me.user.role === "admin" ? [["Owners' hubs", "/coach", "Open any owner's hub"], ["Coaches", "/admin/coaches", "Add coaches and give them clients"],
     ["Industry templates", "/admin/templates", "The template library, go-aheads and changes"]].map(([label, path, what]) => ({ key: `a-${path}`, label, path, what, group: "Coaches & templates" })) : [];
-  const ready = me.user.role !== "admin" && (me.viewing || ["owner", "manager"].includes(me.workspace?.role))
-    ? [{ key: "templates", label: "Industry templates", path: "/templates", what: "Ready-made content for your industry", group: "Ready-made" }] : [];
+  const ready = me.viewing ? [{ key: "templates", label: "Industry templates", path: "/templates", what: "Ready-made content for this client's industry", group: "Ready-made" }]
+    : me.user.role !== "admin" && ["owner", "manager"].includes(me.workspace?.role)
+      ? [{ key: "templates", label: "Your coach", path: "/templates", what: "Your coach, their notes and what they changed", group: "Your coach" }] : [];
   return [...staff, ...admin, ...ready, ...(me.menu || []).flatMap(({ group, items }) => items.map((it) => ({ ...it, group })))];
 }
 

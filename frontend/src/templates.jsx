@@ -115,7 +115,7 @@ export function TemplateCard({ feature, onChanged }) {
   const [open, setOpen] = useState(false);
   const [picks, setPicks] = useState({});
   const [err, setErr] = useState("");
-  const allowed = me?.viewing || ["owner", "manager"].includes(me?.workspace?.role);
+  const allowed = !!me?.viewing;   // only a coach or the OwnerDesk team looking at the hub; never the owner's own team
   useEffect(() => {
     if (!allowed) return;
     let live = true;
@@ -232,7 +232,7 @@ export function IndustryPicker({ data, onSave, saveLabel = "Save" }) {
           <option value="">{chosen ? `Usual for this industry: ${data.models.find((m) => m.key === chosen.model)?.label}` : "Choose the industry first"}</option>
           {data.models.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
         </select></label>
-      {changing && <p className="small tp-note">Changing the industry closes the templates again until your coach (or the OwnerDesk team) gives the go-ahead for the new one. Nothing you've already used is removed.</p>}
+      {changing && <p className="small tp-note">Templates already used stay as they are. The new industry's templates are ready to use as soon as you save.</p>}
       <div className="row">
         <Busy className="btn primary" disabled={!industry} run={() => onSave({ industry, model: model || null })}>{saveLabel}</Busy>
       </div>
@@ -265,17 +265,17 @@ export function FeatureStates({ features, linkPages = true }) {
   );
 }
 
-/** Home: one line asking the owner to pick their industry, until they have. */
+/** Home, for a coach or the OwnerDesk team looking at the hub: one line asking them to pick the client's industry, until they have. */
 export function IndustryPrompt() {
   const { me } = useHub();
   const [d, setD] = useState(null);
-  const allowed = me?.viewing || ["owner", "manager"].includes(me?.workspace?.role);
+  const allowed = !!me?.viewing;
   useEffect(() => { if (allowed) api("/templates").then(setD).catch(() => {}); }, [allowed]);
-  if (!d || d.pick?.industry) return null;
+  if (!d || !d.templates || d.pick?.industry) return null;
   return (
     <div className="notice">
-      <span className="small">Pick your industry and OwnerDesk gets ready-made content for your website, brand kit, SOPs, pipeline and more.</span>
-      <Link className="btn sm primary" to="/templates">Pick my industry</Link>
+      <span className="small">Pick this client's industry and OwnerDesk gets ready-made content for their website, brand kit, SOPs, pipeline and more.</span>
+      <Link className="btn sm primary" to="/templates">Pick the industry</Link>
     </div>
   );
 }
