@@ -3,8 +3,8 @@
 > **v2.5** adds the people around the owner: **coaches** who look after their own clients, a **super admin** above the
 > admins, **industry templates** (53 industries × 19 features) that a coach or the OwnerDesk team loads into a client's hub,
 > the **13-question sign-up form** with its PDF for the coach, a **website layout per kind of business**, an **event link
-> that makes the account first**, and the coach's **X-Ray**, an AI brief for the call after the event
-> (`docs/V25_HANDOFF.md`, spec `docs/V25_SPEC.md`). It sits on **v2.4**, the growth features (`docs/V24_HANDOFF.md`), and
+> that makes the account first**, the coach's **X-Ray**, an AI brief for the call after the event, and the **Business
+> Blueprint**, a 9-page plan Claude writes from the 13 answers for the coach to send before it (`docs/V25_HANDOFF.md`, spec `docs/V25_SPEC.md`). It sits on **v2.4**, the growth features (`docs/V24_HANDOFF.md`), and
 > **v2.3**, the 6-engine build and the OwnerDesk restyle (`docs/V23_ENGINES_HANDOFF.md`, `docs/OWNERDESK_RESTYLE.md`).
 >
 > Nothing in v2.4 or v2.5 has been tried with a real AI key, a real WhatsApp account or real customer data. Each handoff
@@ -28,6 +28,7 @@ once, on the first start.
 | Send messages, touch money, contacts or plans in a client's hub | No | No | No | — | — | — |
 | Set the industry and load or undo industry templates | Yes | Yes | Own clients | No | No | No |
 | Download the sign-up form PDF, see activity, make the X-Ray | Everyone | Everyone | Own clients | No | No | No |
+| Check, edit, approve and send the Business Blueprint | Everyone | Everyone | Own clients | No | No | No |
 | Confirm an HSN/SAC code, mark a Company Brain draft checked | No | No | No | Yes | No | No |
 
 - **Super admins** are the numbers in `SUPERADMIN_PHONES`; **admins** are `ADMIN_PHONES`. With `SUPERADMIN_PHONES` empty,
@@ -46,18 +47,33 @@ once, on the first start.
   (at most 100). It says where they're stuck (from their 13 answers), what they built and did, and what to say on the call.
   It works out what **this** owner loses if they don't pay: an owner whose signup access keeps the full hub is never told
   they'll lose anything. The AI cost is OwnerDesk's, never the owner's AI runs.
+- **Business Blueprint.** A 9-page A4 plan for the owner, made from their 13 sign-up answers and waiting on the coach's
+  client page as soon as they send them. Code works out each engine's status (missing, partly there, working), the priority
+  order (the two areas from question 13 first) and every Immediate and Next item, word for word from the content library
+  (`app/blueprint_library.json`). One Claude call (`BLUEPRINT_MODEL`, default `claude-sonnet-5-5`) writes only the short
+  personal parts: cover, summary, three findings, "What it means" for each engine, three slots and the growth lines. Every
+  answer is checked (lengths, banned words such as the event's name, no numbers the owner didn't give); a failure gets one
+  retry, then the standard text for that field only. Without Claude (`AI_PROVIDER=mock` or no `ANTHROPIC_API_KEY`) every
+  field is the standard text and the blueprint is still complete. The coach edits the written parts, sets their name and
+  phone, previews the PDF, approves it, downloads it, sends it on WhatsApp by hand and marks it sent; call notes beside the
+  editor never go in the PDF. The owner doesn't see it in their hub.
 - **Industry templates.** 53 industries × 19 features (1,005 templates, all AI-drafted, each industry starting as Draft
   until a super admin reads it and presses Make live). Templates fill only what's empty, every use can be undone, blanks are
   filled from the Knowledge Hub or with a typical value marked "to check", and switching the industry replaces everything
   (anything edited by hand stays). HSN/SAC codes arrive "Suggested, please check" and only the owner can confirm them;
   Company Brain FAQs and policies arrive as drafts the AI staff don't read until the owner checks them. Five industries
-  (Alcohol, Funeral, Immigration, Aerospace, Oil & Gas) need a named reviewer before they go live.
+  (Alcohol, Funeral, Immigration, Aerospace, Oil & Gas) need a named reviewer before they go live. A feature the client's
+  plan doesn't include still gets its template (marked "Needs <plan>"): "Load for them" fills it, or "Put it in" on the
+  Industry templates page, so it's ready the day they upgrade. Only features switched off for everyone get none.
 - **Sign-up form.** 13 questions after sign-up and the business info (about 3 minutes). Only coaches and the OwnerDesk team
   download the answers as a PDF.
 - **Event link (`/event?e=CODE`).** Make the account first (name and WhatsApp number, 6-digit code), then the 13 questions,
   then website and GST for the pack, which goes straight into the account (`docs/EVENT.md`).
 - **Websites.** Each kind of business gets its own page plan, headings and stock photo searches (`app/site_looks.py`); the
-  industry the coach sets decides the look. A stock photo is never labelled as the business's own work.
+  industry the coach sets decides the look. Before the coach sets it, the words of what the business does place it:
+  accounting words (accounting, bookkeeping, audit, GST, ITR, taxation) win over "AI", "software" and "digital", so an
+  accountant who uses AI gets the professional-services page, not the IT or generic one. A stock photo is never labelled as
+  the business's own work.
 
 ## v2.4 in short
 
@@ -129,6 +145,7 @@ backend/     FastAPI + MongoDB (Motor)
   app/routers/templates.py  templates in a client's hub, saved items with HSN/SAC codes, the owner's "Your coach" page
   app/routers/signup_form.py   the 13-question sign-up form and its PDF
   app/xray.py, ai/xray_tasks.py   a client's activity and the X-Ray: facts, the AI brief, what this owner loses, the PDF and zip
+  app/blueprint.py, blueprint_pdf.py, blueprint_library.json, ai/blueprint_tasks.py   the Business Blueprint: order, Claude's parts, checks, the 9-page PDF
   app/site_looks.py         a page plan, headings and stock photos for each kind of business
   app/event.py, routers/event.py   the live event: account first, the 13 questions, the pack (`docs/EVENT.md`)
   ── v2.4 ──
@@ -226,7 +243,9 @@ section 5 lists them. On Windows more fail, for font and file reasons that don't
 
 - **v2.5:** roles and levels, a coach seeing only their own clients, the write guard in a client's hub, templates (use,
   undo, blanks, HSN confirmation, drafts, special-industry review, every industry having every feature), the sign-up form
-  and its PDF, the event link, and the X-Ray (activity, paid filters, the PDF and zip, what each owner loses).
+  and its PDF, the event link, the X-Ray (activity, paid filters, the PDF and zip, what each owner loses), templates for
+  features outside the plan, which website look each kind of business gets (accountants included), and the Business
+  Blueprint (the spec's five personas, the checks, retry and fallback, Claude off, always 9 pages, the coach's whole flow).
 - **v2.4 and v2.3:** the engine menu and setups, the Engine Audit, the CRM pipeline, key-person knowledge, AI team, Find new
   customers, lead briefs, the pipeline that fills itself, Call coach.
 - **Admin:** moving, switching off, renaming and undoing features; core features protected; plan prices; grants.
@@ -250,7 +269,10 @@ ElevenLabs connections, Razorpay — is in **docs/Action Hub v2 - Developer Guid
 2. Variables from `backend/.env.example`: at minimum `APP_ENV=production`, `APP_URL`, `MONGO_URL`, `JWT_SECRET`,
    `CONNECTIONS_KEY`, `ADMIN_PHONES`, `SUPERADMIN_PHONES` (v2.5; empty means every admin is a super admin), an AI key, a
    login channel (AiSensy and/or MSG91), and `SITES_DOMAIN=employz.ai` with the wildcard record `*.employz.ai` added to
-   Railway. v2.4: `GOOGLE_PLACES_API_KEY` for Find new customers, and 25 MB request bodies for call recordings.
+   Railway. v2.4: `GOOGLE_PLACES_API_KEY` for Find new customers, and 25 MB request bodies for call recordings. v2.5:
+   `ANTHROPIC_API_KEY` for the Business Blueprint (always Claude, whatever `AI_PROVIDER` says), with `BLUEPRINT_MODEL`,
+   `BLUEPRINT_EFFORT` and `BLUEPRINT_AT_ONCE` if the defaults don't suit. Before the first event, make one real call:
+   `cd backend && ANTHROPIC_API_KEY=... python3 ../qa/blueprint_live.py`.
 3. Payments: Razorpay keys, the ₹1,999 monthly plan id and the webhook.
 4. Check `GET /api/health`, log in with a super admin number, review **Admin → Features & plans** and **Admin → Onboarding**
    (what new signups get), add the coaches in **Admin → Coaches**, make the reviewed industries live in **Admin → Industry
