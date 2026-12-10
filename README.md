@@ -51,13 +51,18 @@ once, on the first start.
   filled from the Knowledge Hub or with a typical value marked "to check", and switching the industry replaces everything
   (anything edited by hand stays). HSN/SAC codes arrive "Suggested, please check" and only the owner can confirm them;
   Company Brain FAQs and policies arrive as drafts the AI staff don't read until the owner checks them. Five industries
-  (Alcohol, Funeral, Immigration, Aerospace, Oil & Gas) need a named reviewer before they go live.
+  (Alcohol, Funeral, Immigration, Aerospace, Oil & Gas) need a named reviewer before they go live. A feature the client's
+  plan doesn't include still gets its template (marked "Needs <plan>"): "Load for them" fills it, or "Put it in" on the
+  Industry templates page, so it's ready the day they upgrade. Only features switched off for everyone get none.
 - **Sign-up form.** 13 questions after sign-up and the business info (about 3 minutes). Only coaches and the OwnerDesk team
   download the answers as a PDF.
 - **Event link (`/event?e=CODE`).** Make the account first (name and WhatsApp number, 6-digit code), then the 13 questions,
   then website and GST for the pack, which goes straight into the account (`docs/EVENT.md`).
 - **Websites.** Each kind of business gets its own page plan, headings and stock photo searches (`app/site_looks.py`); the
-  industry the coach sets decides the look. A stock photo is never labelled as the business's own work.
+  industry the coach sets decides the look. Before the coach sets it, the words of what the business does place it:
+  accounting words (accounting, bookkeeping, audit, GST, ITR, taxation) win over "AI", "software" and "digital", so an
+  accountant who uses AI gets the professional-services page, not the IT or generic one. A stock photo is never labelled as
+  the business's own work.
 
 ## v2.4 in short
 
@@ -226,7 +231,8 @@ section 5 lists them. On Windows more fail, for font and file reasons that don't
 
 - **v2.5:** roles and levels, a coach seeing only their own clients, the write guard in a client's hub, templates (use,
   undo, blanks, HSN confirmation, drafts, special-industry review, every industry having every feature), the sign-up form
-  and its PDF, the event link, and the X-Ray (activity, paid filters, the PDF and zip, what each owner loses).
+  and its PDF, the event link, the X-Ray (activity, paid filters, the PDF and zip, what each owner loses), templates for
+  features outside the plan, and which website look each kind of business gets (accountants included).
 - **v2.4 and v2.3:** the engine menu and setups, the Engine Audit, the CRM pipeline, key-person knowledge, AI team, Find new
   customers, lead briefs, the pipeline that fills itself, Call coach.
 - **Admin:** moving, switching off, renaming and undoing features; core features protected; plan prices; grants.
