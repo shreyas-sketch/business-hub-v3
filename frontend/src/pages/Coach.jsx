@@ -123,7 +123,8 @@ function Suggest({ industry, features }) {
   );
 }
 
-/** The client's answers to the 13 sign-up questions, and the PDF to download. */
+/** The client's answers to the 13 sign-up questions. The main download is the Business Blueprint made from them;
+ *  the plain list of answers is a second, smaller link. */
 function SignupAnswers({ id }) {
   const [s, setS] = useState(null);
   const [open, setOpen] = useState(false);
@@ -133,12 +134,15 @@ function SignupAnswers({ id }) {
     <div className="panel">
       <div className="row between">
         <span className="label">Sign-up form</span>
-        {s.done && <a className="btn sm primary" href={`/api/coach/clients/${id}/signup-form.pdf`} download>Download the answers (PDF)</a>}
+        {s.done && <a className="btn sm primary" href={`/api/coach/clients/${id}/blueprint.pdf`} download>Download the Business Blueprint (PDF)</a>}
       </div>
       {!s.done ? <p className="small muted">They haven't filled in the 13-question sign-up form yet. New owners are asked as soon as they sign up.</p> : (
         <>
           <p className="small">Filled in {new Date(s.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}. Use it to prepare their blueprint before the event.</p>
-          <button className="btn sm ghost" onClick={() => setOpen(!open)}>{open ? "Hide the answers" : "Show the answers"}</button>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <button className="btn sm ghost" onClick={() => setOpen(!open)}>{open ? "Hide the answers" : "Show the answers"}</button>
+            <a className="btn sm ghost" href={`/api/coach/clients/${id}/signup-form.pdf`} download>Just the answers (PDF)</a>
+          </div>
           {open && (
             <table className="t cards">
               <tbody>{s.rows.map((r) => (
@@ -189,7 +193,7 @@ function Blueprint({ id, hasForm }) {
     <div className="panel">
       <div className="row between">
         <span className="label">Business Blueprint · before the event</span>
-        <a className="btn sm primary" href={`/api/coach/clients/${id}/blueprint.pdf`} download>Download PDF</a>
+        <a className="btn sm primary" href={`/api/coach/clients/${id}/blueprint.pdf`} download>Download the Business Blueprint (PDF)</a>
       </div>
       <p className="small muted">A 9-page plan for their business, written by Claude from their sign-up answers. Check the written parts, approve it, send it, then walk them through it on a call.</p>
       {!b ? <Busy className="btn sm" run={load}>Open the blueprint</Busy> : (
