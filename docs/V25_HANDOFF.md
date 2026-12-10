@@ -176,3 +176,24 @@ cd .. && (cd frontend && npm run build) && QA_DB=qa25 python3 qa/screens_v25.py 
 - New collections: `coaches`, `coach_clients`, `coach_notes`, `audit_log`, `template_uses`, `template_edits`,
   `industry_status`, `industries`, `template_suggestions`. Indexes are made on start.
 - The new change log is at `GET /api/admin/changes` (not `/api/admin/audit`, which is the v2.3 Engine Audit).
+
+---
+
+## 9. Addendum (10 December 2026): the client's activity and the X-Ray
+
+For the coach's calls after the event. Not deployed; checked with the test AI writer only.
+
+- **Coach → My clients** shows **Paid / Didn't pay** for each client (paid = a Membership plan that isn't only a trial or
+  the signup access), with a filter for it and for the event batch. **Download X-Rays for this list** gives one zip with an
+  X-Ray PDF for every client in the filtered list (at most 100).
+- **A client's page** has their **activity** (logins, leads, quotations, invoices, AI used, the sign-up form, the event pack,
+  templates used, newest first) and the **X-Ray**: the AI's brief for the call: where they're stuck (from their 13 answers),
+  what they built and did, what they'd miss without Membership (didn't pay) or what to use next (paid), what to say on the
+  call, and one question to ask. The PDF also carries their numbers, their 13 answers and the activity.
+- The brief is **kept for a day** and reused by the PDF and the zip; "Write it again" makes a new one. It is made again on
+  its own when the owner pays (or stops paying). If the AI fails, a rules version is used, so there is always a PDF.
+- **The AI cost is the team's**, recorded in `xrays.cost_inr`, never the owner's AI runs. Limits: 60 new X-Rays and 10 zips
+  an hour per coach; 6 written at the same time in a batch.
+- Coaches see only their own clients' X-Rays and activity; admins and super admins see everyone's; owners never.
+- Logins are now recorded (`events` type `login`) so the activity shows them; earlier logins weren't recorded.
+- Code: `app/xray.py`, `app/ai/xray_tasks.py`, routes in `routers/coach.py`, `pages/Coach.jsx`; tests `tests/test_v25_xray.py` (8).

@@ -2,7 +2,13 @@
 v2.5 coaches and the template library.
 
 Coach (or admin / super admin) — /api/coach:
-    GET  /clients?q=                   my clients (admins: every owner), with setup progress at a glance
+    GET  /clients?q=&paid=&cohort=     my clients (admins: every owner), with setup progress at a glance; paid=no: only those
+                                       who haven't paid for Membership, paid=yes: only members; cohort: one event batch
+    GET  /clients/{id}/activity        what the client did in OwnerDesk, newest first
+    GET  /clients/{id}/xray            the X-Ray call brief kept for this client (made when there's none, or it's a day old)
+    POST /clients/{id}/xray            make a new X-Ray (the AI writes it again)
+    GET  /clients/{id}/xray.pdf        the X-Ray as a PDF
+    GET  /xrays.zip?paid=&cohort=&q=   the X-Ray PDFs of the clients in the list (at most 100), in one zip
     GET  /clients/{id}/signup-form[.pdf]   the client's 13 sign-up answers (the PDF downloads)
     GET  /find?q=                    a coach searching every business owner (only the last 4 phone digits until theirs)
     POST|DELETE /clients/{id}/add      a coach adds an owner to, or takes them off, their own client list
@@ -34,7 +40,7 @@ from .. import backoffice as bo
 from .. import crm, plans
 from .. import templates_engine as te
 from ..db import db, now, public
-from ..security import current_user, normalise_phone, require_admin, require_superadmin
+from ..security import current_user, normalise_phone, rate_limit, require_admin, require_superadmin
 from ..services import new_id
 
 router = APIRouter(prefix="/api")
@@ -70,7 +76,7 @@ async def summary(owner: dict) -> dict:
             "industry": ind["label"] if ind else None, "industry_key": pick.get("industry"), "model": pick.get("model"),
             "unlocked": bool(pick.get("unlocked")), "suggested": None if pick.get("industry") else await te.suggest(ws),
             "knowledge_percent": kh, "website": site.get("status") or "none", "templates_used": used,
-            "signup_form": bool(await db().signup_forms.find_one({"_id": ws}, {"_id": 1})),
+            "signup_form": bool(await db().signup_forms.find_one({"_id": ws}, {"_id": 1})), "paid": plans.is_paid(owner),
             "last_seen": owner["last_seen_at"].isoformat() if owner.get("last_seen_at") else None}
 
 
@@ -100,8 +106,8 @@ async def progress(owner: dict) -> list[dict]:
     return [{"label": k, "value": v} for k, v in rows]
 
 
-@router.get("/coach/clients")
-async def clients(q: str = "", user: dict = Depends(staff_user)):
+async def _client_query(user: dict, q: str, cohort: str) -> dict:
+    """The Mongo filter for this person's client list (admins: every owner), narrowed by a search and an event batch."""
     lvl = user["_level"]
     if bo.at_least(lvl, "admin"):
         filt: dict = {"team_of": None, "role": {"$ne": "admin"}}
@@ -123,8 +129,34 @@ async def clients(q: str = "", user: dict = Depends(staff_user)):
         digits = re.sub(r"\D", "", q)
         ors = [{"name": rx}, {"_id": {"$in": owners_by_biz}}] + ([{"phone": {"$regex": re.escape(digits)}}] if len(digits) >= 4 else [])
         filt = {"$and": [filt, {"$or": ors}]}
-    out = [await summary(u) async for u in db().users.find(filt).sort("last_seen_at", -1).limit(100)]
-    return {"clients": out, "level": lvl}
+    cohort = cohort.strip().upper()
+    if cohort:
+        filt = {"$and": [filt, {"cohort": cohort}]}
+    return filt
+
+
+async def _client_list(user: dict, q: str, paid: str, cohort: str, limit: int) -> list[dict]:
+    """Client user records, most recently seen first. Paid is worked out per owner (it has several sources), so the list
+    reads on until it has `limit` that match."""
+    want = {"yes": True, "no": False}.get(paid.strip().lower())
+    out = []
+    async for u in db().users.find(await _client_query(user, q, cohort)).sort("last_seen_at", -1).limit(5000):
+        if want is None or plans.is_paid(u) == want:
+            out.append(u)
+            if len(out) >= limit:
+                break
+    return out
+
+
+@router.get("/coach/clients")
+async def clients(q: str = "", paid: str = "", cohort: str = "", user: dict = Depends(staff_user)):
+    out = [await summary(u) for u in await _client_list(user, q, paid, cohort, 100)]
+    if bo.at_least(user["_level"], "admin"):
+        cohorts = [c["code"] async for c in db().cohorts.find({}, {"code": 1}).sort("code", 1)]
+    else:
+        coach = await bo.coach_for(user)
+        cohorts = sorted(set(await bo.coach_cohorts(coach["_id"]))) if coach else []
+    return {"clients": out, "level": user["_level"], "cohorts": cohorts}
 
 
 async def _owner_search(q: str, limit: int = 30) -> list[dict]:
@@ -219,6 +251,54 @@ async def client_signup_form_pdf(client_id: str, user: dict = Depends(staff_user
     data = sf.pdf(d["answers"], d.get("at"), b.get("name", ""), owner.get("name", ""), owner.get("phone", ""), b.get("city", ""))
     name = re.sub(r"[^A-Za-z0-9]+", "-", b.get("name") or owner.get("name") or "owner").strip("-")[:50] or "owner"
     return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="Sign-up-form-{name}.pdf"'})
+
+
+# ───────────────────────── activity and the X-Ray ─────────────────────────
+@router.get("/coach/clients/{client_id}/activity")
+async def client_activity(client_id: str, user: dict = Depends(staff_user)):
+    from .. import xray
+    owner = await _client(user, client_id)
+    return {"activity": await xray.activity(owner)}
+
+
+@router.get("/coach/clients/{client_id}/xray")
+async def client_xray(client_id: str, user: dict = Depends(staff_user)):
+    from .. import xray
+    owner = await _client(user, client_id)
+    return xray.view(await xray.latest(owner, user))
+
+
+@router.post("/coach/clients/{client_id}/xray")
+async def client_xray_new(client_id: str, user: dict = Depends(staff_user)):
+    from .. import xray
+    owner = await _client(user, client_id)
+    await rate_limit(f"xray:{user['_id']}", 60, 3600, "That's a lot of new X-Rays in an hour. Try again a little later.")
+    return xray.view(await xray.latest(owner, user, fresh=True))
+
+
+@router.get("/coach/clients/{client_id}/xray.pdf")
+async def client_xray_pdf(client_id: str, user: dict = Depends(staff_user)):
+    from fastapi.responses import Response
+    from .. import xray
+    owner = await _client(user, client_id)
+    doc = await xray.latest(owner, user)
+    return Response(xray.pdf(doc["facts"], doc), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{xray.filename(doc["facts"])}"'})
+
+
+@router.get("/coach/xrays.zip")
+async def xrays_zip(q: str = "", paid: str = "", cohort: str = "", user: dict = Depends(staff_user)):
+    """The X-Rays of the clients in the list as it's filtered (at most 100), in one zip."""
+    from fastapi.responses import Response
+    from .. import xray
+    await rate_limit(f"xray-zip:{user['_id']}", 10, 3600, "Too many batch downloads in an hour. Try again a little later.")
+    owners = await _client_list(user, q, paid, cohort, xray.ZIP_MAX)
+    if not owners:
+        raise HTTPException(404, "No client matches this list.")
+    docs = await xray.many(owners, user)
+    data = xray.zip_of([(xray.filename(d["facts"]), xray.pdf(d["facts"], d)) for d in docs])
+    tag = "-".join(x for x in (cohort.strip().upper(), {"no": "not-paid", "yes": "paid"}.get(paid.strip().lower(), "")) if x) or "clients"
+    return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="X-Rays-{tag}.zip"'})
 
 
 class PickIn(BaseModel):
