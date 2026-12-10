@@ -23,6 +23,7 @@ once, on the first start.
 | Prices, plans, payments, free access, commissions | Yes | No | No | No | No | No |
 | Add and remove coaches, give them clients or a whole event batch | Yes | Yes | No | No | No | No |
 | Edit template words, Make live, rename industries | Yes | No | No | No | No | No |
+| Delete an owner's account for good | Yes | No | No | No | No | No |
 | See a client's whole hub ("Open their hub") | Everyone | Everyone | Own clients | — | — | — |
 | Change setup content in a client's hub (website text, Knowledge Hub, SOPs, brand kit…) | Yes | Yes | Own clients | — | — | — |
 | Send messages, touch money, contacts or plans in a client's hub | No | No | No | — | — | — |
@@ -66,6 +67,16 @@ once, on the first start.
   (Alcohol, Funeral, Immigration, Aerospace, Oil & Gas) need a named reviewer before they go live. A feature the client's
   plan doesn't include still gets its template (marked "Needs <plan>"): "Load for them" fills it, or "Put it in" on the
   Industry templates page, so it's ready the day they upgrade. Only features switched off for everyone get none.
+- **Sign-up needs a name.** A new number gets "Welcome. What's your name?" after the code, and the account is made only
+  with a name; the same code still works. Existing accounts log straight in, email sign-up asks for the name, and a team
+  invite brings the name the owner typed. A name needs a letter in it (Hindi and Marathi names included); the server checks it.
+- **Delete an account (super admins).** On Admin → the owner's page, "See what would be deleted" lists the records by kind;
+  typing the owner's phone number turns on "Delete this account for good". It removes the owner, their team's logins and
+  everything of theirs from every collection (`app/account_delete.py`), logs them out, and lets the number sign up again
+  fresh. OwnerDesk's payments, refunds and commissions are kept for GST and Razorpay, and the deletion goes in the audit
+  log. Refused for yourself, admins, active coaches, team-member logins, and owners whose Membership subscription is still
+  running in Razorpay (cancel it there first). A live custom domain stays on the released-domains list to remove in
+  Railway. Only a database backup brings a deleted account back.
 - **Sign-up form.** 13 questions after sign-up and the business info (about 3 minutes). Sending it writes the owner's
   Business Blueprint. Only coaches and the OwnerDesk team download the blueprint or the answers.
 - **Event link (`/event?e=CODE`).** Make the account first (name and WhatsApp number, 6-digit code), then the 13 questions,
@@ -141,6 +152,7 @@ backend/     FastAPI + MongoDB (Motor)
   app/v23.py, app/v24.py    the v2.3 and v2.4 setups, each applied once on the first start
   ── v2.5 ──
   app/backoffice.py         super admin / admin / coach levels, a coach's clients, "Open their hub", the write guard in a client's hub, the change log
+  app/account_delete.py     deleting an owner's account for good: what would go, the refusals, the sweep, what's kept
   app/routers/coach.py      the coach's pages and Admin → Coaches and Industry templates
   app/templates_engine.py, app/template_features.py, app/template_content/   the 53 industries × 19 templates: preview, use, undo, blanks, make live
   app/routers/templates.py  templates in a client's hub, saved items with HSN/SAC codes, the owner's "Your coach" page
@@ -246,7 +258,8 @@ section 5 lists them. On Windows more fail, for font and file reasons that don't
   undo, blanks, HSN confirmation, drafts, special-industry review, every industry having every feature), the sign-up form
   and its PDF, the event link, the X-Ray (activity, paid filters, the PDF and zip, what each owner loses), templates for
   features outside the plan, which website look each kind of business gets (accountants included), and the Business
-  Blueprint (the spec's five personas, the checks, retry and fallback, Claude off, always 9 pages, the coach's whole flow).
+  Blueprint (the spec's five personas, the checks, retry and fallback, Claude off, always 9 pages, the coach's whole flow),
+  a name on every new account, and deleting an account (nothing of another owner's touched, and what's refused).
 - **v2.4 and v2.3:** the engine menu and setups, the Engine Audit, the CRM pipeline, key-person knowledge, AI team, Find new
   customers, lead briefs, the pipeline that fills itself, Call coach.
 - **Admin:** moving, switching off, renaming and undoing features; core features protected; plan prices; grants.
