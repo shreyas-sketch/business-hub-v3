@@ -8,7 +8,7 @@ import "./event.css";
 import CompetitorInputs, { cleanCompetitors } from "../components/Competitors.jsx";
 import SignupForm from "./SignupForm.jsx";
 
-/* The live event link: /event?e=CODE → create the account (name + WhatsApp number, code on WhatsApp) → the 13 sign-up
+/* The live event link: /event?e=CODE → create the account (name + WhatsApp number, code on WhatsApp) → the 15 sign-up
    questions → website + GST + 3 taps → the pack builds in front of them and goes straight into their hub.
    The server keeps the pack. Someone who opens a pack link without being logged in can still save it with the code. */
 
@@ -83,7 +83,7 @@ function AccountStep({ form, onDone }) {
   );
 }
 
-/** The event link's steps: account → the 13 questions → the pack form. Team logins, coaches and admins skip the questions. */
+/** The event link's steps: account → the 15 questions → the pack form. Team logins, coaches and admins skip the questions. */
 function Form() {
   const { me, refresh } = useHub();
   const [params] = useSearchParams();

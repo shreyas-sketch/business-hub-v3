@@ -47,8 +47,8 @@ export default function Templates() {
         <CoachAndChanges d={d} />
         {!me.workspace.is_team && <div className="panel">
           <span className="label">Your sign-up answers</span>
-          <p className="small muted">The 13 questions about your business. Your coach uses them to prepare your blueprint.</p>
-          <a className="btn sm" href="/signup-form">{me.signup_form?.done ? "Look at or change my answers" : "Answer the 13 questions"}</a>
+          <p className="small muted">The 15 questions about your business. Your coach uses them to prepare your blueprint.</p>
+          <a className="btn sm" href="/signup-form">{me.signup_form?.done ? "Look at or change my answers" : "Answer the 15 questions"}</a>
         </div>}
       </Sheet>
     );

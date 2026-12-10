@@ -4,7 +4,7 @@ import { Busy, FormError, Logo, useHub } from "../ui.jsx";
 import "./signup.css";
 
 /**
- * v2.5: the 13-question sign-up form, right after a new owner signs up (filled on the welcome call before the event).
+ * v2.5: the 15-question sign-up form, right after a new owner signs up (filled on the welcome call before the event).
  * Opening screen → one question at a time (Next / Back, Submit on the last) → closing screen.
  * The answers go to their coach, who downloads them as a PDF.
  * `onDone`: the live event link shows it right after the account is made, and carries on to the pack form instead of the hub.
@@ -13,7 +13,7 @@ export default function SignupForm({ onDone, doneButton }) {
   const { me, refresh } = useHub();
   const [d, setD] = useState(null);
   const [answers, setAnswers] = useState({});
-  const [i, setI] = useState(-1);          // -1 opening screen, 0..12 the questions, 13 closing screen
+  const [i, setI] = useState(-1);          // -1 opening screen, 0..14 the questions, 15 closing screen
   const [err, setErr] = useState("");
   useEffect(() => {
     api("/signup-form").then((x) => { setD(x); setAnswers(x.answers || {}); }).catch((e) => setErr(e.message));

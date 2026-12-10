@@ -100,7 +100,7 @@ export default function Onboarding() {
       if (scan?.url) inputs.website_url = scan.url;
       await api("/inputs", { method: "PUT", body: inputs }).catch(() => {});   // never blocks saving the profile
       await refresh();
-      if (me.signup_form?.required) nav("/signup-form", { replace: true });   // v2.5: next, the 13 sign-up questions
+      if (me.signup_form?.required) nav("/signup-form", { replace: true });   // v2.5: next, the 15 sign-up questions
       else if (me.progress.brand) { toast("Business Brain saved"); nav("/home", { replace: true }); }
       else nav("/brand?auto=1", { replace: true });
     } catch (e) { toast(e.message, "err"); } finally { setBusy(false); }

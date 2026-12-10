@@ -19,7 +19,7 @@ STATUS_ORDER = ["lead", "operations", "sales", "brand", "conversion", "data"]
 
 def persona(one, kind, team, sells, source, ai, statuses, top) -> dict:
     st = dict(zip(STATUS_ORDER, statuses.split(" / ")))
-    a = {"q1": kind, "q2": one, "q3": team, "q4": sells, "q5": source, "q6": ai, "q13": top}
+    a = {"q1": kind, "q2": one, "q3": team, "q14": "₹1 – 5 crore", "q15": "5–10 years", "q4": sells, "q5": source, "q6": ai, "q13": top}
     for key, q in bpm.STATUS_Q.items():
         a[q] = bpm.LIB["engines"][key]["answers"][st[key]]
     return a
