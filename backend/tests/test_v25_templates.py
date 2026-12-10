@@ -109,13 +109,21 @@ async def test_only_the_team_and_the_clients_coach_see_templates_never_the_owner
     assert over["features"] == [] and over["coaches"] and any(ch["level"] == "coach" for ch in over["changes"])
 
 
-async def test_a_plan_without_the_feature_sees_a_teaser_and_a_switched_off_feature_says_so(client):
+async def test_a_feature_their_plan_lacks_still_gets_its_template_and_a_switched_off_feature_says_so(client):
     c, uid = await _member(plan="lite")
     admin, coach = await _open(c, uid)
-    assert (await coach.get("/api/templates/company_brain")).json()["state"] == "locked"     # Company Brain isn't in Membership
+    card = (await coach.get("/api/templates/company_brain")).json()      # Company Brain isn't in Membership
+    assert card["state"] == "ready" and card["locked"] and card["tier_name"] and "upgrade" in card["locked_note"]
+    assert not (await coach.get("/api/templates/knowledge")).json().get("locked")
+    # "Load for them" puts it in too, so it's there the day they upgrade
+    r = await coach.post(f"/api/coach/clients/{uid}/load")
+    assert r.status_code == 200, r.text
+    await sopset.settle()
+    assert "company_brain" in {x["feature"] for x in r.json()["results"] if x["done"]}
+    assert (await coach.get("/api/templates/company_brain")).json()["state"] == "used"
     assert (await admin.patch("/api/admin/config/features/company_brain", json={"on": False})).status_code == 200
     assert (await coach.get("/api/templates/company_brain")).json()["state"] == "off"
-    assert (await coach.get("/api/templates/knowledge")).json()["state"] == "ready"
+    assert (await coach.get("/api/templates/knowledge")).json()["state"] == "used"     # loaded above with the rest
 
 
 # ───────────────────────── using them ─────────────────────────

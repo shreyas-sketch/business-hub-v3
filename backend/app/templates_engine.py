@@ -250,11 +250,13 @@ async def card(owner: dict, role: str, viewer: str | None, feature: str, with_pr
     if not content:
         return {**base, "state": "none", "message": f"There's no {f.label} template for {ind['label']}."}
     if not plans.has(owner, f.plan):
+        # a feature their plan doesn't have yet still gets its template, so it's ready the day they upgrade
         from .context import locked_detail
         d = locked_detail(f.plan)
         if d["code"] == "off":
             return {**base, "state": "off", "message": f"{f.label} isn't switched on in OwnerDesk right now."}
-        return {**base, "state": "locked", "tier_name": d.get("tier_name"), "message": f"{f.label} is part of {d.get('tier_name', 'a higher plan')}. Upgrade to use this template."}
+        base.update(locked=True, tier_name=d.get("tier_name"),
+                    locked_note=f"{f.label} is part of {d.get('tier_name') or 'a higher plan'}. The template can go in now; they see it when they upgrade.")
     b = await db().businesses.find_one({"owner_id": owner["_id"]}, {"name": 1, "industry": 1})
     if not b or not b.get("name"):
         return {**base, "state": "no_profile", "message": "Fill in your business name and what you do in the Knowledge Hub first."}
@@ -329,7 +331,7 @@ SUGGEST_WORDS = {
     "healthcare": ("clinic", "hospital", "doctor", "dental", "pharma", "medical", "diagnostic", "physio"), "engineering": ("engineering", "industrial equipment", "machinery", "pumps", "valves"),
     "food": ("restaurant", "cafe", "café", "food", "spice", "masala", "catering", "bakery", "sweets", "cloud kitchen"), "marketing": ("marketing", "advertis", "digital agency", "branding"),
     "retail": ("retail", "shop", "store", "showroom", "boutique"), "textiles": ("textile", "garment", "apparel", "fabric", "saree", "clothing"),
-    "ecommerce": ("e-commerce", "ecommerce", "online store", "d2c", "amazon", "flipkart", "shopify"), "finance": ("finance", "insurance", "accounting", " ca ", "chartered", "tax", "loan"),
+    "ecommerce": ("e-commerce", "ecommerce", "online store", "d2c", "amazon", "flipkart", "shopify"), "finance": ("finance", "insurance", "accounting", "accountant", " ca ", "chartered", "tax", "loan", "bookkeep", "audit", " gst ", "payroll"),
     "construction": ("construction", "building material", "cement", "tiles", "contractor", "civil"), "design_interiors": ("interior", "architect", "design studio"),
     "automobile": ("automobile", "auto ", "car ", "bike", "vehicle", "tyre", "garage"), "import_export": ("import", "export"),
     "beauty_fmcg": ("beauty", "cosmetic", "salon", "skincare", "fmcg", "personal care"), "metals": ("steel", "iron", "metal", "aluminium", "copper", "scrap"),
