@@ -7,7 +7,7 @@ async def test_login_wrong_code_then_right(client):
     assert r.json()["via"] == "dev-whatsapp" and len(r.json()["dev_code"]) == 6
     bad = await client.post("/api/auth/verify", json={"phone": "+919820011111", "code": "000000" if r.json()["dev_code"] != "000000" else "111111"})
     assert bad.status_code == 400
-    ok = await client.post("/api/auth/verify", json={"phone": "9820011111", "code": r.json()["dev_code"]})
+    ok = await client.post("/api/auth/verify", json={"phone": "9820011111", "code": r.json()["dev_code"], "name": "Asha Mehta"})
     assert ok.json() == {"ok": True, "new": True}
     me = (await client.get("/api/me")).json()
     assert me["user"]["phone"] == "+919820011111" and me["user"]["effective_plan"] == "free"

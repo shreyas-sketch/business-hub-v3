@@ -53,7 +53,7 @@ export async function api(path, { method = "GET", body } = {}) {
   if (!res.ok) {
     const d = data.detail;
     const msg = typeof d === "string" ? d : Array.isArray(d) ? fieldError(d[0]) : d?.message ? d.message : "Something went wrong. Please try again.";
-    const e = new Error(tokenWords(msg)); e.status = res.status; throw e;
+    const e = new Error(tokenWords(msg)); e.status = res.status; e.code = d?.code; throw e;
   }
   if (method !== "GET") onChanged();
   return data;

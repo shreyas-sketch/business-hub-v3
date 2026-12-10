@@ -17,7 +17,7 @@ async def test_demo_number_sees_its_code_and_logs_in_on_a_real_deployment(client
         assert r.status_code == 200
         body = r.json()
         assert body["via"] == "demo" and len(body["dev_code"]) == 6
-        v = await client.post("/api/auth/verify", json={"phone": "9820000001", "code": body["dev_code"]})
+        v = await client.post("/api/auth/verify", json={"phone": "9820000001", "code": body["dev_code"], "name": "Demo Owner"})
         assert v.status_code == 200
 
         # Any other number goes through the normal channels — with none configured it fails, and never shows a code.
