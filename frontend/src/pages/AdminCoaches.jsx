@@ -33,7 +33,7 @@ function AddClients({ coach, onChanged }) {
       {found?.map((o) => (
         <div key={o.id} className="row between tp-row">
           <span className="small"><b>{o.business || o.name}</b> · {o.name} · {localPhone(o.phone)}{o.cohort ? ` · ${o.cohort}` : ""}
-            {o.signup_form ? <> · <a href={`/api/coach/clients/${o.id}/signup-form.pdf`} download>sign-up answers (PDF)</a></> : <span className="muted"> · no sign-up form yet</span>}</span>
+            {o.signup_form ? <> · <a href={`/api/coach/clients/${o.id}/blueprint.pdf`} download>Business Blueprint (PDF)</a> · <a className="muted" href={`/api/coach/clients/${o.id}/signup-form.pdf`} download>answers only</a></> : <span className="muted"> · no sign-up form yet</span>}</span>
           <Busy className="btn sm" run={() => assign(o)}>Assign</Busy>
         </div>
       ))}
