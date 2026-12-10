@@ -7,7 +7,7 @@ What it is, how to run it, and what was tested. Not deployed.
 1. Scans the QR on the projector (or opens `APP_URL/event?e=<CODE>`, the link shared from the hub).
 2. **Creates the account first**: name and WhatsApp number (both required), then the 6-digit code on WhatsApp. The account
    joins the event's cohort, and Membership features stay open until the event's last day. Someone already logged in skips this.
-3. Answers the **13 sign-up questions** (the v2.5 sign-up form; skipped if already answered, and for team logins, coaches and admins).
+3. Answers the **15 sign-up questions** (the v2.5 sign-up form; skipped if already answered, and for team logins, coaches and admins).
 4. Types their website and GST number, then three quick taps:
    - GST filed every month or every quarter;
    - how many people work with them;

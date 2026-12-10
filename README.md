@@ -2,9 +2,9 @@
 
 > **v2.5** adds the people around the owner: **coaches** who look after their own clients, a **super admin** above the
 > admins, **industry templates** (53 industries × 19 features) that a coach or the OwnerDesk team loads into a client's hub,
-> the **13-question sign-up form** with its PDF for the coach, a **website layout per kind of business**, an **event link
+> the **15-question sign-up form** with its PDF for the coach, a **website layout per kind of business**, an **event link
 > that makes the account first**, the coach's **X-Ray**, an AI brief for the call after the event, and the **Business
-> Blueprint**, a 9-page plan Claude writes from the 13 answers for the coach to send before it (`docs/V25_HANDOFF.md`, spec `docs/V25_SPEC.md`). It sits on **v2.4**, the growth features (`docs/V24_HANDOFF.md`), and
+> Blueprint**, a 9-page plan Claude writes from the sign-up answers for the coach to send before it (`docs/V25_HANDOFF.md`, spec `docs/V25_SPEC.md`). It sits on **v2.4**, the growth features (`docs/V24_HANDOFF.md`), and
 > **v2.3**, the 6-engine build and the OwnerDesk restyle (`docs/V23_ENGINES_HANDOFF.md`, `docs/OWNERDESK_RESTYLE.md`).
 >
 > Nothing in v2.4 or v2.5 has been tried with a real AI key, a real WhatsApp account or real customer data. Each handoff
@@ -45,12 +45,12 @@ once, on the first start.
   **Business Blueprint** and the **sign-up answers**, the **activity** (logins, leads, quotations, invoices, AI used, the event pack, templates), notes for
   the owner, the change log, "Load the ready templates for them", and "Open their hub".
 - **X-Ray.** An AI brief for the coach's call after the event, as a PDF, one client at a time or a zip for the filtered list
-  (at most 100). It says where they're stuck (from their 13 answers), what they built and did, and what to say on the call.
+  (at most 100). It says where they're stuck (from their sign-up answers), what they built and did, and what to say on the call.
   It works out what **this** owner loses if they don't pay: an owner whose signup access keeps the full hub is never told
   they'll lose anything. The AI cost is OwnerDesk's, never the owner's AI runs.
-- **Business Blueprint.** A 9-page A4 plan for the owner, made from their 13 sign-up answers and waiting on the coach's
+- **Business Blueprint.** A 9-page A4 plan for the owner, made from their sign-up answers and waiting on the coach's
   client page as soon as they send them. Code works out each engine's status (missing, partly there, working), the priority
-  order (the two areas from question 13 first) and every Immediate and Next item, word for word from the content library
+  order (the two areas they say take most of their time first) and every Immediate and Next item, word for word from the content library
   (`app/blueprint_library.json`). One Claude call (`BLUEPRINT_MODEL`, default `claude-sonnet-5-5`) writes only the short
   personal parts: cover, summary, three findings, "What it means" for each engine, three slots and the growth lines. Every
   answer is checked (lengths, banned words such as the event's name, no numbers the owner didn't give); a failure gets one
@@ -77,9 +77,11 @@ once, on the first start.
   log. Refused for yourself, admins, active coaches, team-member logins, and owners whose Membership subscription is still
   running in Razorpay (cancel it there first). A live custom domain stays on the released-domains list to remove in
   Railway. Only a database backup brings a deleted account back.
-- **Sign-up form.** 13 questions after sign-up and the business info (about 3 minutes). Sending it writes the owner's
-  Business Blueprint. Only coaches and the OwnerDesk team download the blueprint or the answers.
-- **Event link (`/event?e=CODE`).** Make the account first (name and WhatsApp number, 6-digit code), then the 13 questions,
+- **Sign-up form.** 15 questions after sign-up and the business info (about 3 minutes), including the business's yearly
+  revenue (in bands, or "Prefer not to say") and how long it has been running. Forms sent before those two were added show
+  them as "Not answered"; the blueprint doesn't use them. Sending it writes the owner's Business Blueprint. Only coaches
+  and the OwnerDesk team download the blueprint or the answers.
+- **Event link (`/event?e=CODE`).** Make the account first (name and WhatsApp number, 6-digit code), then the 15 questions,
   then website and GST for the pack, which goes straight into the account (`docs/EVENT.md`).
 - **Websites.** Each kind of business gets its own page plan, headings and stock photo searches (`app/site_looks.py`); the
   industry the coach sets decides the look. Before the coach sets it, the words of what the business does place it:
@@ -156,11 +158,11 @@ backend/     FastAPI + MongoDB (Motor)
   app/routers/coach.py      the coach's pages and Admin → Coaches and Industry templates
   app/templates_engine.py, app/template_features.py, app/template_content/   the 53 industries × 19 templates: preview, use, undo, blanks, make live
   app/routers/templates.py  templates in a client's hub, saved items with HSN/SAC codes, the owner's "Your coach" page
-  app/routers/signup_form.py   the 13-question sign-up form and its PDF
+  app/routers/signup_form.py   the 15-question sign-up form and its PDF
   app/xray.py, ai/xray_tasks.py   a client's activity and the X-Ray: facts, the AI brief, what this owner loses, the PDF and zip
   app/blueprint.py, blueprint_pdf.py, blueprint_library.json, ai/blueprint_tasks.py   the Business Blueprint: order, Claude's parts, checks, the 9-page PDF
   app/site_looks.py         a page plan, headings and stock photos for each kind of business
-  app/event.py, routers/event.py   the live event: account first, the 13 questions, the pack (`docs/EVENT.md`)
+  app/event.py, routers/event.py   the live event: account first, the 15 questions, the pack (`docs/EVENT.md`)
   ── v2.4 ──
   app/ai_team.py, prospecting.py, lead_research.py, deal_fill.py, call_coach.py   AI team, Find new customers, lead briefs, the pipeline that fills itself, Call coach
   ── v2.3 ──
