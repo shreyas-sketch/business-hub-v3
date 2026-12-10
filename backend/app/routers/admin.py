@@ -133,6 +133,24 @@ async def owner_detail(user_id: str):
             "features": [{"key": k, "label": m["label"], "tier": m["tier"], "has": plans.has(u, k)} for k, m in plans.META.items() if m["on"]]}
 
 
+class DeleteIn(BaseModel):
+    confirm_phone: str = Field(min_length=10, max_length=20)
+
+
+@router.get("/owners/{user_id}/delete")
+async def delete_preview(user_id: str, admin: dict = Depends(require_superadmin)):
+    """What deleting this owner would remove, collection by collection. Nothing is touched."""
+    from .. import account_delete
+    return await account_delete.preview(user_id, admin)
+
+
+@router.post("/owners/{user_id}/delete")
+async def delete_owner(user_id: str, body: DeleteIn, admin: dict = Depends(require_superadmin)):
+    """Deletes the owner, their team's logins and all their data for good. The body repeats the owner's phone number."""
+    from .. import account_delete
+    return await account_delete.delete(user_id, admin, "superadmin", body.confirm_phone)
+
+
 class UserPatch(BaseModel):
     plan: str | None = Field(default=None, pattern="^(free|lite|program|running|growth|office)$")
     add_bonus_runs: int | None = Field(default=None, ge=-1000, le=1000)

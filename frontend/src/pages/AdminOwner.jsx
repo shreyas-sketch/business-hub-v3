@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ago, api, day, localPhone } from "../api.js";
 import { Busy, Copy, Field, FormError, LoadError, Sheet, Stat, useHub, useLoad } from "../ui.jsx";
 import { Empty, Loading, Pill } from "../v2.jsx";
@@ -266,6 +266,60 @@ function OwnerInquiries({ o }) {
   );
 }
 
+/* ── Delete the account (super admins) ── */
+const COLL_NAMES = { users: "logins (owner and team)", businesses: "business profile", sites: "website", leads: "inquiries", customers: "customers",
+  contacts: "contacts", quotes: "quotations", dues: "money owed", expenses: "expenses", files: "uploaded files", signup_forms: "sign-up answers",
+  blueprints: "Business Blueprint", wa_threads: "WhatsApp chats", wa_messages: "WhatsApp messages", events: "activity log", notices: "notices",
+  coach_clients: "coach assignments", coach_notes: "coach notes", otps: "login codes", otp_attempts: "login attempts" };
+
+function DeleteOwner({ o }) {
+  const { toast } = useHub();
+  const nav = useNavigate();
+  const [p, setP] = useState(null);
+  const [phone, setPhone] = useState("");
+  const [err, setErr] = useState("");
+  const last10 = (s) => (s || "").replace(/\D/g, "").slice(-10);
+  const matches = last10(phone).length === 10 && last10(phone) === last10(p?.phone);
+  return (
+    <div className="panel" style={{ borderColor: "var(--alert)" }}>
+      <span className="label" style={{ color: "var(--alert)" }}>Delete this account</span>
+      <p className="small muted">Removes the owner, their team's logins and everything of theirs: business, website, inquiries, customers, quotations,
+        invoices, chats, files, sign-up answers, blueprint and coach links. It can't be undone in OwnerDesk; only a database backup brings it back.
+        OwnerDesk's own payment, refund and commission records are kept for the accounts, and the deletion is written to the audit log.</p>
+      {!p ? <Busy className="btn sm" onError={(e) => setErr(e.message)} run={async () => { setErr(""); setP(await api(`/admin/owners/${o.id}/delete`)); }}>
+        See what would be deleted</Busy> : (
+        <div className="stack" style={{ marginTop: 8 }}>
+          <p className="small"><b>{p.records.toLocaleString("en-IN")} records</b> for {p.business || p.name || "this owner"}
+            {p.team > 0 ? `, including ${p.team} team login${p.team > 1 ? "s" : ""}` : ""}
+            {p.website ? `, and the website ${p.website}${p.domain ? ` (custom domain ${p.domain}: remove it in Railway afterwards; it stays on the released-domains list)` : ""}` : ""}.</p>
+          <table className="t cards"><tbody>{Object.entries(p.by_collection).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
+            <tr key={k}><td className="small">{COLL_NAMES[k] || k.replace(/_/g, " ")}</td><td data-l="Records" className="small">{n}</td></tr>
+          ))}</tbody></table>
+          {p.blocked ? <p className="small" role="alert" style={{ color: "var(--alert)" }}><b>Can't delete yet.</b> {p.blocked}</p> : (
+            <>
+              <Field label={`Type their phone number (${localPhone(p.phone)}) to confirm`}>
+                <input className="input" inputMode="tel" autoComplete="off" maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} />
+              </Field>
+              <div className="row">
+                <Busy className="btn sm" style={{ background: "var(--alert)", borderColor: "var(--alert)", color: "#fff" }} disabled={!matches}
+                  onError={(e) => setErr(e.message)}
+                  run={async () => {
+                    setErr("");
+                    const r = await api(`/admin/owners/${o.id}/delete`, { method: "POST", body: { confirm_phone: phone } });
+                    toast(`Account deleted: ${r.records.toLocaleString("en-IN")} records removed.`);
+                    nav("/admin");
+                  }}>Delete this account for good</Busy>
+                <button className="btn sm ghost" onClick={() => { setP(null); setPhone(""); }}>Cancel</button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      <FormError msg={err} />
+    </div>
+  );
+}
+
 export default function AdminOwner() {
   const { id } = useParams();
   const { me } = useHub();
@@ -295,6 +349,7 @@ export default function AdminOwner() {
       <OwnerInquiries o={o} />
       <SetupSteps o={o} />
       <OwnerConnections o={o} />
+      {me?.user?.level === "superadmin" && <DeleteOwner o={o} />}
     </Sheet>
   );
 }
