@@ -1,5 +1,9 @@
 # OwnerDesk v2.5 — industry templates, coaches, super admin: handoff
 
+> **Read section 2 for who can do what today.** Section 1 describes the first build of 26 November. Later v2.5 changes
+> (owners no longer see templates, no go-ahead step, the sign-up form, websites per industry, the event link, the X-Ray)
+> are in section 2, section 9 and the README.
+
 26 November 2026. Base: OwnerDesk v2.4 (commit `b1c72e5`). The spec is `docs/V25_SPEC.md`.
 
 Nothing here was deployed. Nothing was tried with a real AI key, a real WhatsApp account or real customer data.
@@ -53,18 +57,28 @@ Everything was checked with the test AI writer (`AI_PROVIDER=mock`) and invented
 
 ## 2. Who can do what
 
+> **Updated 10 December 2026.** On 9 December, industry templates were taken away from owners and their team, and the
+> go-ahead step was removed (commit "industry templates only for the OwnerDesk team and the client's coach"). Section 1
+> above still describes the first v2.5 build of 26 November; this table is how the code works now.
+
 | | Super admin | Admin | Coach | Owner | Manager | Staff |
 |---|---|---|---|---|---|---|
 | Prices, plans, payments, free access, commissions | Yes | No | No | No | No | No |
-| Add / remove coaches, give clients | Yes | Yes | No | No | No | No |
+| Add / remove coaches, give clients or a whole event batch | Yes | Yes | No | No | No | No |
+| Add an owner to their own client list | — | — | Yes | No | No | No |
 | Edit template words, Make live, rename industries | Yes | No | No | No | No | No |
-| Give the go-ahead | Yes (any owner) | Yes (any owner) | Own clients | No | No | No |
-| See a client's whole hub | Yes | Yes | Own clients | — | — | — |
+| See a client's whole hub | Yes (any owner) | Yes (any owner) | Own clients | — | — | — |
 | Change setup content in a client's hub | Yes | Yes | Own clients | — | — | — |
 | Send messages, touch money, contacts or plans in a client's hub | No | No | No | — | — | — |
-| Pick the industry | Yes | Yes | Own clients | Yes | Yes | No |
-| Use / undo templates | In the hub | In the hub | In the hub | Yes | Yes | No |
+| Set the industry, load / use / undo templates | Yes | Yes | Own clients | No | No | No |
+| See industry templates at all | Yes | Yes | Own clients | No | No | No |
+| Sign-up form PDF, activity, X-Ray (section 9) | Yes (any owner) | Yes (any owner) | Own clients | No | No | No |
 | Confirm an HSN/SAC code, mark a Company Brain draft checked | No | No | No | Yes | No | No |
+
+- There is **no go-ahead step** any more: once a coach or admin sets the industry and the industry is live, its templates
+  are ready to use. Owners, managers and staff get 403 on pick, use and undo, and see no template cards, no industry list
+  and no "Pick your industry" prompt. The owner's `/templates` page is **Your coach**: the coach, the coach's notes and
+  every change made in their hub.
 
 - **Super admins** are the numbers in the new setting `SUPERADMIN_PHONES` (comma-separated, like `ADMIN_PHONES`).
   **Admins** are `ADMIN_PHONES`. If `SUPERADMIN_PHONES` is empty, every admin is a super admin, so nothing changes on the
