@@ -66,6 +66,8 @@ export function CoachClients() {
               <td data-l="Industry" className="small">{c.industry || <span className="muted">Not picked</span>}</td>
               <td data-l="Templates">{!c.industry ? <Pill kind="warn">Pick the industry</Pill> : <Pill kind="on">{c.templates_used} used</Pill>}</td>
               <td data-l="Setup" className="small">{c.signup_form ? <Pill kind="on">Sign-up form filled</Pill> : <Pill kind="warn">No sign-up form</Pill>}
+                {c.blueprint && <> {c.blueprint === "draft" ? <Pill kind="warn">Blueprint: draft</Pill> : <Pill kind="on">Blueprint {c.blueprint}</Pill>}</>}
+                {c.blueprint_standard && <span className="muted"> · standard text used</span>}
                 <div>Knowledge Hub {c.knowledge_percent}% · website {c.website === "live" ? "live" : c.website === "draft" ? "draft" : "not made"}</div></td>
               <td data-l="Last seen" className="small muted">{c.last_seen ? ago(c.last_seen) : "Never"}</td>
               <td><Link className="btn sm" to={`/coach/clients/${c.id}`}>Open</Link></td>
@@ -146,6 +148,122 @@ function SignupAnswers({ id }) {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+const BP_STATE = { draft: <Pill kind="warn">Draft</Pill>, approved: <Pill kind="on">Approved</Pill>, sent: <Pill kind="on">Sent</Pill> };
+
+/** The Business Blueprint: the 9-page plan Claude writes from the 13 sign-up answers. The coach checks the written parts,
+ *  approves, downloads and sends it, then walks the owner through it on a call. Library items, statuses and the order are locked. */
+function Blueprint({ id, hasForm }) {
+  const { toast } = useHub();
+  const [b, setB] = useState(null);
+  const [err, setErr] = useState("");
+  const [draft, setDraft] = useState({});
+  const [coach, setCoach] = useState({ name: "", phone: "" });
+  const [preview, setPreview] = useState(0);
+  const [open, setOpen] = useState(false);
+  const take = (v) => { setB(v); setDraft({}); setCoach(v.coach); };
+  const load = async () => { setErr(""); try { take(await api(`/coach/clients/${id}/blueprint`)); setOpen(true); } catch (e) { setErr(e.message); } };
+  if (!hasForm) return (
+    <div className="panel">
+      <span className="label">Business Blueprint</span>
+      <p className="small muted">The blueprint is written from the owner's 13 sign-up answers. They haven't filled them in yet; it's made as soon as they do.</p>
+    </div>
+  );
+  const changed = Object.keys(draft).length > 0 || (b && (coach.name !== b.coach.name || coach.phone !== b.coach.phone));
+  const save = async () => {
+    const v = await api(`/coach/clients/${id}/blueprint`, { method: "PUT", body: { edits: draft, coach_name: coach.name, coach_phone: coach.phone } });
+    take(v); setPreview((n) => (n ? n + 1 : 0)); toast("Blueprint saved");
+  };
+  const engines = b ? b.document.engines.map((e) => e.key) : [];
+  const order = (f) => {
+    const p = f.path.split(".");
+    if (p[0] === "engines") return 300 + engines.indexOf(p[1]);
+    return { cover: 100, summary: 200, findings: 250, slots: 400, growth_how: 500 }[p[0]] + (p[0] === "findings" ? Number(p[1]) : 0);
+  };
+  const waText = b ? `Hello ${b.document.owner_name}, here is the Business Blueprint I prepared for ${b.document.business_name || "your business"}. I'll call you to walk you through it. — ${coach.name || b.document.coach_name}` : "";
+  const wa = b?.whatsapp ? `https://wa.me/${b.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(waText)}` : "";
+  return (
+    <div className="panel">
+      <div className="row between">
+        <span className="label">Business Blueprint · before the event</span>
+        <a className="btn sm primary" href={`/api/coach/clients/${id}/blueprint.pdf`} download>Download PDF</a>
+      </div>
+      <p className="small muted">A 9-page plan for their business, written by Claude from their sign-up answers. Check the written parts, approve it, send it, then walk them through it on a call.</p>
+      {!b ? <Busy className="btn sm" run={load}>Open the blueprint</Busy> : (
+        <>
+          <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            {BP_STATE[b.state]}
+            <span className="small muted">
+              {b.source === "ai" ? "Written by Claude" : "Standard text (Claude isn't connected)"} {ago(b.generated_at)} · version {b.version}
+              {b.source === "ai" && b.fallback_fields.length > 0 ? ` · standard text used in ${b.fallback_fields.length} place${b.fallback_fields.length > 1 ? "s" : ""}` : ""}
+            </span>
+            <button className="btn sm ghost" onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"}</button>
+          </div>
+          {b.overflow && <p className="small" role="alert"><b>Some text runs past a page</b> ({b.pages} pages instead of 9). Shorten the longest written parts.</p>}
+          {open && (
+            <div className="stack" style={{ marginTop: 8 }}>
+              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                {b.state === "draft" && <Busy className="btn sm primary" disabled={changed} run={async () => { take(await api(`/coach/clients/${id}/blueprint/approve`, { method: "POST" })); toast("Blueprint approved"); }}>Approve</Busy>}
+                {b.state === "approved" && wa && <a className="btn sm" href={wa} target="_blank" rel="noreferrer">Send on WhatsApp</a>}
+                {b.state === "approved" && <Busy className="btn sm primary" run={async () => { take(await api(`/coach/clients/${id}/blueprint/sent`, { method: "POST" })); toast("Marked as sent"); }}>Mark as sent</Busy>}
+                <button className="btn sm ghost" onClick={() => setPreview(preview ? 0 : 1)}>{preview ? "Hide the preview" : "Preview the PDF"}</button>
+                <Busy className="btn sm ghost" run={async () => {
+                  const edited = b.fields.some((f) => f.edited);
+                  const discard = edited && window.confirm("Write it again and throw away your edits too?\n\nOK: throw them away. Cancel: keep your edits.");
+                  take(await api(`/coach/clients/${id}/blueprint/regenerate`, { method: "POST", body: { discard_edits: discard } })); toast("Blueprint written again");
+                }}>Write it again</Busy>
+              </div>
+              {b.state === "approved" && <p className="small muted">Download the PDF, attach it in the WhatsApp chat (or email it), then press Mark as sent.</p>}
+              {preview > 0 && <a className="small" href={`/api/coach/clients/${id}/blueprint.pdf?inline=1`} target="_blank" rel="noreferrer">Open the PDF in a new tab</a>}
+              {preview > 0 && <iframe title="Blueprint preview" key={preview} src={`/api/coach/clients/${id}/blueprint.pdf?inline=1&v=${preview}`} style={{ width: "100%", height: 720, border: "1px solid var(--line, #ddd)" }} />}
+              <div className="grid2" style={{ alignItems: "start" }}>
+                <div className="stack">
+                  <span className="label">The written parts</span>
+                  <p className="small muted">Edit any of these. The Immediate and Next items, the statuses and the order are fixed: if an answer is wrong, correct it with the owner and press Write it again.</p>
+                  <div className="grid2">
+                    <Field label="Your name on the blueprint"><input className="input" maxLength={80} value={coach.name} onChange={(e) => setCoach({ ...coach, name: e.target.value })} /></Field>
+                    <Field label="Your phone"><input className="input" maxLength={24} value={coach.phone} onChange={(e) => setCoach({ ...coach, phone: e.target.value })} /></Field>
+                  </div>
+                  {[...b.fields].sort((x, y) => order(x) - order(y)).map((f) => {
+                    const value = draft[f.path] ?? f.text;
+                    return (
+                      <Field key={f.path} label={<>{f.label}{f.standard && <span className="small muted"> · standard text used</span>}{f.edited && <span className="small muted"> · edited</span>}</>}>
+                        <textarea className="textarea" rows={f.max > 300 ? 4 : f.max > 120 ? 2 : 1} maxLength={f.max} value={value} aria-label={f.label}
+                          onChange={(e) => setDraft({ ...draft, [f.path]: e.target.value })} />
+                        {f.edited && <button className="btn sm ghost" style={{ alignSelf: "flex-start" }} onClick={(e) => { e.preventDefault(); setDraft({ ...draft, [f.path]: "" }); }}>Use the written text</button>}
+                      </Field>
+                    );
+                  })}
+                  <Busy className="btn primary" disabled={!changed} run={save}>Save changes</Busy>
+                  {b.state !== "draft" && changed && <p className="small muted">Saving a change puts it back to draft, to approve again.</p>}
+                </div>
+                <div className="stack">
+                  <span className="label">For your call (not in the PDF)</span>
+                  <p className="small"><b>Open with their two priorities</b></p>
+                  {b.panel.open_with.map((e) => (
+                    <div key={e.engine} className="tp-row" style={{ display: "block" }}>
+                      <p className="small" style={{ margin: 0 }}><b>{e.engine}</b> · {e.status}</p>
+                      {e.answers.map((a) => <p key={a.q} className="small muted" style={{ margin: 0 }}>{a.q} “{a.a}”</p>)}
+                    </div>
+                  ))}
+                  <p className="small"><b>{b.panel.build_heading}</b></p>
+                  <ol className="small">{b.panel.build.map((x) => x.items.map((t, i) => <li key={`${x.engine}-${i}`}><b>{x.engine}:</b> {t}</li>))}</ol>
+                  <p className="small"><b>Say:</b> “{b.panel.talk_track}”</p>
+                  <p className="small muted">{b.panel.reminder}</p>
+                  <span className="label">Their six engines, in order</span>
+                  <table className="t cards"><tbody>{b.document.engines.map((e) => (
+                    <tr key={e.key}><td><b>{e.n}. {e.name}</b></td><td data-l="Status" className="small">{e.status_label}</td><td data-l="They said" className="small muted">{e.answer}</td></tr>
+                  ))}</tbody></table>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      <FormError msg={err} />
     </div>
   );
 }
@@ -251,6 +369,8 @@ export function CoachClient() {
         <div className="tp-stats">{d.progress.map((p) => <div key={p.label}><span className="small muted">{p.label}</span><b>{p.value}</b></div>)}</div>
         <p className="small muted">Open their hub to see the details: customers, chats, invoices, money owed and everything else.</p>
       </div>
+
+      <Blueprint id={c.id} hasForm={c.signup_form} />
 
       <XRay id={c.id} />
 
