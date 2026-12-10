@@ -12,6 +12,8 @@ export default function Login() {
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(null);
   const [codeFailed, setCodeFailed] = useState(false);
+  const [needName, setNeedName] = useState(false);   // a new number: the account is made only with the person's name
+  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState(params.get("signup") ? "register" : "login");
   const [f, setF] = useState({ name: "", email: "", password: "", phone: "" });
@@ -31,9 +33,12 @@ export default function Login() {
     e.preventDefault(); setBusy(true);
     const a = attribution();
     try {
-      await api("/auth/verify", { method: "POST", body: { phone, code, ref: a.ref, src: a.src, cohort: a.c } });
+      await api("/auth/verify", { method: "POST", body: { phone, code, ...(needName ? { name: name.trim() } : {}), ref: a.ref, src: a.src, cohort: a.c } });
       await done();
-    } catch (err) { toast(err.message, "err"); } finally { setBusy(false); }
+    } catch (err) {
+      if (err.code === "name_required" && !needName) setNeedName(true);   // the code was right: ask for the name, keep the code
+      else toast(err.message, "err");
+    } finally { setBusy(false); }
   };
   const withEmail = async (e) => {
     e.preventDefault(); setBusy(true);
@@ -48,17 +53,17 @@ export default function Login() {
     } catch (err) { toast(err.message, "err"); } finally { setBusy(false); }
   };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const switchTo = (w) => { setWay(w); setSent(null); setCode(""); setCodeFailed(false); };
+  const switchTo = (w) => { setWay(w); setSent(null); setCode(""); setCodeFailed(false); setNeedName(false); };
 
   const title = way === "email"
     ? (mode === "register" ? <>Create your <em>free</em> hub.</> : <>Log in with your <em>email</em>.</>)
-    : sent ? <>Enter the <em>code</em>.</> : <>Log in with your <em>mobile</em>.</>;
+    : needName ? <>Welcome. What's your <em>name</em>?</> : sent ? <>Enter the <em>code</em>.</> : <>Log in with your <em>mobile</em>.</>;
 
   return (
     <div className="public" style={{ maxWidth: 680 }}>
       <header><Link to="/" className="mark"><Logo h={40} /><span>Back</span></Link></header>
       <section className="title-sheet login-sheet">
-        <span className="kicker">{way === "mobile" ? (sent ? "Step 2 of 2" : "Step 1 of 2") : mode === "register" ? "New account" : "Welcome back"}</span>
+        <span className="kicker">{way === "mobile" ? (needName ? "New account" : sent ? "Step 2 of 2" : "Step 1 of 2") : mode === "register" ? "New account" : "Welcome back"}</span>
         <h1 style={{ fontSize: 38 }}>{title}</h1>
         {!sent && (
           <div className="tabs" role="tablist" aria-label="How to log in">
@@ -78,7 +83,17 @@ export default function Login() {
             {codeFailed && <p className="prompt">The code couldn't be sent just now. <button type="button" className="linkbtn" onClick={() => switchTo("email")}>Use your email instead</button>.</p>}
           </form>
         )}
-        {way === "mobile" && sent && (
+        {way === "mobile" && sent && needName && (
+          <form className="stack" onSubmit={verify}>
+            <p className="sub">This number is new to OwnerDesk, so we're creating your account.</p>
+            <label className="field"><span className="label">Your name</span>
+              <input className="input" autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} required autoFocus placeholder="Rakesh Patil" />
+            </label>
+            <button className="btn primary" disabled={busy || !/\p{L}/u.test(name)}>{busy ? "Creating…" : "Create my account"}</button>
+            <button type="button" className="btn ghost" onClick={() => { setSent(null); setCode(""); setNeedName(false); }}>Change number</button>
+          </form>
+        )}
+        {way === "mobile" && sent && !needName && (
           <form className="stack" onSubmit={verify}>
             {sent.via === "demo" ? <p className="sub">This is a demo number, so the code is shown here instead of being sent.</p>
               : <p className="sub">Sent to {phone} on {sent.via.includes("sms") ? "SMS" : "WhatsApp"}.</p>}
@@ -94,7 +109,7 @@ export default function Login() {
           <form className="stack" onSubmit={withEmail}>
             {mode === "register" && (
               <label className="field"><span className="label">Your name</span>
-                <input className="input" autoComplete="name" maxLength={80} value={f.name} onChange={set("name")} placeholder="Rakesh Patil" />
+                <input className="input" autoComplete="name" maxLength={80} value={f.name} onChange={set("name")} required placeholder="Rakesh Patil" />
               </label>
             )}
             <label className="field"><span className="label">Email</span>

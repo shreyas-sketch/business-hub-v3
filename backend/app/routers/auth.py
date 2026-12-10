@@ -36,6 +36,15 @@ class VerifyIn(BaseModel):
     cohort: str | None = Field(default=None, max_length=200)
 
 
+NAME_NEEDED = {"code": "name_required", "message": "Type your name to create your account."}
+
+
+def clean_name(raw: str | None) -> str:
+    """The person's name as typed, spaces tidied. Empty when it has no letter in it (a new account needs a real name)."""
+    name = " ".join((raw or "").split())[:80]
+    return name if re.search(r"[^\W\d_]", name) else ""
+
+
 def _allowed_country(phone: str) -> bool:
     return any(phone.startswith("+" + cc) for cc in settings.otp_country_codes)
 
@@ -82,10 +91,16 @@ async def login_with_code(phone: str, body: VerifyIn, request: Request, response
     otp = await db().otps.find_one({"phone": phone})
     if not otp or otp["expires_at"] < now():
         raise HTTPException(400, "This code has expired. Ask for a new one.")
-    if not await _claim_attempt(otp):
+    slot = await _claim_attempt(otp)
+    if not slot:
         raise HTTPException(429, "Too many wrong codes. Ask for a new one.")
     if not otp_matches(phone, body.code, otp["hash"]):
         raise HTTPException(400, "That code is not right. Check the message and try again.")
+    if not clean_name(body.name) and await _would_create(phone):
+        # a new account needs the person's name: the code stays valid, so the page asks for the name and sends both again.
+        # The code was right, so the guess it used is given back: typing the name never costs one of the attempts.
+        await db().otp_attempts.delete_one({"_id": slot})
+        raise HTTPException(400, NAME_NEEDED)
     deleted = await db().otps.delete_one({"_id": otp["_id"]})
     if not deleted.deleted_count:  # the same code was used twice at once; only the first wins
         raise HTTPException(400, "This code has expired. Ask for a new one.")
@@ -101,8 +116,8 @@ async def login_with_code(phone: str, body: VerifyIn, request: Request, response
         user, created = await _create_user(phone, body)
     elif not user.get("team_of"):
         user = await _accept_team_invite(user)
-    if not created and not user.get("name") and (body.name or "").strip():   # the event link asks for the name with the number
-        user["name"] = " ".join(body.name.split())[:80]
+    if not created and not user.get("name") and clean_name(body.name):   # the event link asks for the name with the number
+        user["name"] = clean_name(body.name)
         await db().users.update_one({"_id": user["_id"]}, {"$set": {"name": user["name"]}})
     if user.get("disabled"):
         raise HTTPException(403, "This account has been paused. Please contact the Business AI team.")
@@ -118,6 +133,15 @@ async def login_with_code(phone: str, body: VerifyIn, request: Request, response
     except Exception:  # noqa: BLE001  logging in must never depend on the Day-1 report
         log.exception("attaching Day-1 reports failed for %s", user["_id"])
     return user, created
+
+
+async def _would_create(phone: str) -> bool:
+    """True when logging in with this number makes a new account that has no name to take (a team invite brings one)."""
+    user = await db().users.find_one({"phone": phone}, {"phone_verified": 1})
+    if user and user.get("phone_verified") is not False:
+        return False
+    invite = await db().team_invites.find_one({"phone": phone, "status": "pending"}, {"name": 1})
+    return not clean_name((invite or {}).get("name"))
 
 
 async def _release_number(user: dict) -> None:
@@ -179,6 +203,8 @@ async def register(body: RegisterIn, request: Request, response: Response):
     phone = normalise_phone(body.phone)
     if not _allowed_country(phone):
         raise HTTPException(400, "Please use an Indian mobile number.")
+    if not clean_name(body.name):
+        raise HTTPException(400, NAME_NEEDED)
     if phone in settings.admin_phones:
         raise HTTPException(403, "This number logs in with the mobile code.")
     if await db().users.find_one({"email": email}, {"_id": 1}):
@@ -225,16 +251,18 @@ async def set_password(body: SetPasswordIn, user: dict = Depends(current_user)):
     return {"ok": True, "email": email}
 
 
-async def _claim_attempt(otp: dict) -> bool:
+async def _claim_attempt(otp: dict) -> str | None:
     """Each guess must first claim one of MAX_OTP_ATTEMPTS numbered slots. Slot ids are unique, so even
-    hundreds of guesses sent at the same instant get at most MAX_OTP_ATTEMPTS comparisons, on any database."""
+    hundreds of guesses sent at the same instant get at most MAX_OTP_ATTEMPTS comparisons, on any database.
+    Returns the slot claimed, or None when all are used."""
     for n in range(MAX_OTP_ATTEMPTS):
+        slot = f"{otp['_id']}:{n}"
         try:
-            await db().otp_attempts.insert_one({"_id": f"{otp['_id']}:{n}", "phone": otp["phone"], "at": now()})
-            return True
+            await db().otp_attempts.insert_one({"_id": slot, "phone": otp["phone"], "at": now()})
+            return slot
         except DuplicateKeyError:
             continue
-    return False
+    return None
 
 
 async def _accept_team_invite(user: dict) -> dict:
@@ -257,7 +285,7 @@ async def _create_user(phone: str, body: VerifyIn) -> tuple[dict, bool]:
         cohort = c["code"] if c else None
     body.ref = (body.ref or "").strip()[:12] or None
     body.src = (body.src or "").strip().lower()[:24] or None
-    user = {"_id": new_id(), "phone": phone, "name": (body.name or "").strip()[:80], "plan": "free", "bonus_runs": 0,
+    user = {"_id": new_id(), "phone": phone, "name": clean_name(body.name), "plan": "free", "bonus_runs": 0,
             "role": "admin" if bo.is_admin_phone(phone) else "owner", "cohort": cohort, "session_version": 0, "created_at": now()}
     threeday_until = ((c or {}).get("event") or {}).get("threeday_until")
     if invite:  # joining someone's team, not starting their own hub

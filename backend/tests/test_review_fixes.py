@@ -24,8 +24,8 @@ async def test_parallel_wrong_codes_cannot_exceed_five_guesses(client):
 
 async def test_a_code_works_once(client):
     code = (await client.post("/api/auth/otp", json={"phone": "9827022222"})).json()["dev_code"]
-    a, b = await asyncio.gather(client.post("/api/auth/verify", json={"phone": "9827022222", "code": code}),
-                                client.post("/api/auth/verify", json={"phone": "9827022222", "code": code}))
+    a, b = await asyncio.gather(client.post("/api/auth/verify", json={"phone": "9827022222", "code": code, "name": "Asha"}),
+                                client.post("/api/auth/verify", json={"phone": "9827022222", "code": code, "name": "Asha"}))
     assert sorted([a.status_code, b.status_code]) == [200, 400]
 
 
@@ -36,7 +36,7 @@ async def test_only_indian_numbers_get_codes(client):
 
 async def test_long_tracking_values_never_block_login(client):
     code = (await client.post("/api/auth/otp", json={"phone": "9827033333"})).json()["dev_code"]
-    r = await client.post("/api/auth/verify", json={"phone": "9827033333", "code": code, "src": "instagram-bio-october-campaign",
+    r = await client.post("/api/auth/verify", json={"phone": "9827033333", "code": code, "name": "Asha", "src": "instagram-bio-october-campaign",
                                                     "ref": "NOT-A-REAL-CODE-AT-ALL", "cohort": "x" * 120})
     assert r.status_code == 200, r.text
 

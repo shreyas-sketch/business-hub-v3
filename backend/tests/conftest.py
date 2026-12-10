@@ -83,6 +83,9 @@ async def login(client: httpx.AsyncClient, phone: str, **extra) -> httpx.AsyncCl
     assert r.status_code == 200, r.text
     code = r.json()["dev_code"]
     r = await client.post("/api/auth/verify", json={"phone": phone, "code": code, **extra})
+    if r.status_code == 400 and "name" not in extra and (r.json().get("detail") or {}) == {"code": "name_required", "message": "Type your name to create your account."}:
+        # a new account needs a name, as the login page asks for it: the same code again, with one
+        r = await client.post("/api/auth/verify", json={"phone": phone, "code": code, "name": "Invented Test Owner", **extra})
     assert r.status_code == 200, r.text
     return client
 
