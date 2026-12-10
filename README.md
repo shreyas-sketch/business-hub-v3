@@ -1,15 +1,82 @@
-# OwnerDesk · v2.3 (formerly Business AI Action Hub)
+# OwnerDesk · v2.5 (formerly Business AI Action Hub)
 
-> v2.3 is the OwnerDesk rename and restyle to the Akshat Dani design system (`docs/OWNERDESK_RESTYLE.md`) **and the 6-engine
-> build** (`docs/V23_ENGINES_HANDOFF.md`): a menu of the 6 engines of a business (Lead, Sales, Conversion, Operations, Brand,
-> Data) with only the agreed features, the engines opening day by day at the 3-day event, the Engine Audit, a full CRM with a
-> drag-and-drop pipeline, key-person knowledge capture, and one paid plan — OwnerDesk Membership, ₹1,999 a month or ₹19,999 a
-> year, paid on Razorpay and switched on in Admin → Onboarding. The six-plan ladder below is still in the code; the v2.3
-> setup (`backend/app/v23.py`, applied once on the first start) switches the hub to the engine menu.
+> **v2.5** adds the people around the owner: **coaches** who look after their own clients, a **super admin** above the
+> admins, **industry templates** (53 industries × 19 features) that a coach or the OwnerDesk team loads into a client's hub,
+> the **13-question sign-up form** with its PDF for the coach, a **website layout per kind of business**, an **event link
+> that makes the account first**, and the coach's **X-Ray**, an AI brief for the call after the event
+> (`docs/V25_HANDOFF.md`, spec `docs/V25_SPEC.md`). It sits on **v2.4**, the growth features (`docs/V24_HANDOFF.md`), and
+> **v2.3**, the 6-engine build and the OwnerDesk restyle (`docs/V23_ENGINES_HANDOFF.md`, `docs/OWNERDESK_RESTYLE.md`).
+>
+> Nothing in v2.4 or v2.5 has been tried with a real AI key, a real WhatsApp account or real customer data. Each handoff
+> lists what still needs a person to check it.
 
-The hub every owner leaves the 2-day Business AI workshop with. It is free on day one, and the same hub grows with the owner through six plans: from a live website and an AI Writer, to a weekly rhythm, the Action Program's frameworks filled in with their own numbers, sales and cash on a system, 6 AI staff on their own WhatsApp and Employz.ai, and finally a 30-strong AI workforce.
+OwnerDesk is the hub every owner leaves the Business AI event with. The menu is the **6 engines of a business** (Lead,
+Sales, Conversion, Operations, Brand, Data), plus Start and Account. The engines open day by day during the 3-day event.
+There is **one paid plan**: OwnerDesk Membership, ₹1,999 a month or ₹19,999 a year, paid on Razorpay and switched on in
+Admin → Onboarding. The v2.3 setup (`backend/app/v23.py`) and the v2.4 setup (`backend/app/v24.py`) each apply themselves
+once, on the first start.
 
-## The six plans
+## Who does what (v2.5)
+
+| | Super admin | Admin | Coach | Owner | Manager | Staff |
+|---|---|---|---|---|---|---|
+| Prices, plans, payments, free access, commissions | Yes | No | No | No | No | No |
+| Add and remove coaches, give them clients or a whole event batch | Yes | Yes | No | No | No | No |
+| Edit template words, Make live, rename industries | Yes | No | No | No | No | No |
+| See a client's whole hub ("Open their hub") | Everyone | Everyone | Own clients | — | — | — |
+| Change setup content in a client's hub (website text, Knowledge Hub, SOPs, brand kit…) | Yes | Yes | Own clients | — | — | — |
+| Send messages, touch money, contacts or plans in a client's hub | No | No | No | — | — | — |
+| Set the industry and load or undo industry templates | Yes | Yes | Own clients | No | No | No |
+| Download the sign-up form PDF, see activity, make the X-Ray | Everyone | Everyone | Own clients | No | No | No |
+| Confirm an HSN/SAC code, mark a Company Brain draft checked | No | No | No | Yes | No | No |
+
+- **Super admins** are the numbers in `SUPERADMIN_PHONES`; **admins** are `ADMIN_PHONES`. With `SUPERADMIN_PHONES` empty,
+  every admin is a super admin. **Coaches** are added in Admin → Coaches, not in a setting.
+- **Owners never see industry templates.** Their `/templates` page is "Your coach": the coach, the coach's notes and every
+  change made in their hub, with one notice a day when something changed. Nobody can log in as the owner; every change a
+  coach or admin makes is logged with their name.
+
+## v2.5 in short
+
+- **Coach (`/coach`).** The coach's clients, given one by one or as a whole event batch, and any owner they find and add.
+  Each client shows **Paid / Didn't pay** and setup progress, with filters for paid status and event batch. Per client: the
+  **sign-up form PDF**, the **activity** (logins, leads, quotations, invoices, AI used, the event pack, templates), notes for
+  the owner, the change log, "Load the ready templates for them", and "Open their hub".
+- **X-Ray.** An AI brief for the coach's call after the event, as a PDF, one client at a time or a zip for the filtered list
+  (at most 100). It says where they're stuck (from their 13 answers), what they built and did, and what to say on the call.
+  It works out what **this** owner loses if they don't pay: an owner whose signup access keeps the full hub is never told
+  they'll lose anything. The AI cost is OwnerDesk's, never the owner's AI runs.
+- **Industry templates.** 53 industries × 19 features (1,005 templates, all AI-drafted, each industry starting as Draft
+  until a super admin reads it and presses Make live). Templates fill only what's empty, every use can be undone, blanks are
+  filled from the Knowledge Hub or with a typical value marked "to check", and switching the industry replaces everything
+  (anything edited by hand stays). HSN/SAC codes arrive "Suggested, please check" and only the owner can confirm them;
+  Company Brain FAQs and policies arrive as drafts the AI staff don't read until the owner checks them. Five industries
+  (Alcohol, Funeral, Immigration, Aerospace, Oil & Gas) need a named reviewer before they go live.
+- **Sign-up form.** 13 questions after sign-up and the business info (about 3 minutes). Only coaches and the OwnerDesk team
+  download the answers as a PDF.
+- **Event link (`/event?e=CODE`).** Make the account first (name and WhatsApp number, 6-digit code), then the 13 questions,
+  then website and GST for the pack, which goes straight into the account (`docs/EVENT.md`).
+- **Websites.** Each kind of business gets its own page plan, headings and stock photo searches (`app/site_looks.py`); the
+  industry the coach sets decides the look. A stock photo is never labelled as the business's own work.
+
+## v2.4 in short
+
+AI team (one card per AI role, what it did today and this month), Find new customers (businesses on Google Maps or the
+owner's own list; the owner sends every message from their own WhatsApp or email, the hub never does), Call coach (a call
+scored out of 10 with 3 fixes), lead research on every new inquiry, the pipeline that fills itself from a pasted chat or a
+voice note, a weekly growth line on WhatsApp, and Quick answers on the dashboard. Needs `GOOGLE_PLACES_API_KEY` for Google
+Maps search and an OpenAI or Gemini key for recordings; see `docs/V24_HANDOFF.md`.
+
+## v2.3 in short
+
+The OwnerDesk rename and restyle, the 6-engine menu with only the agreed features, the engines opening day by day at the
+event, the **Engine Audit** (have it / missing / not sure, with estimated rupees and hours, no AI), a full **CRM** with a
+drag-and-drop pipeline, **key-person knowledge** capture, and the one paid plan. See `docs/V23_ENGINES_HANDOFF.md`.
+
+## The six plans (the earlier ladder, still in the code)
+
+Before v2.3 the hub grew with the owner through six plans. The ladder is still in `backend/app/plans.py` and every feature
+can still be moved between plans; the v2.3 setup switches the hub to the engine menu and the one paid plan.
 
 | Plan | Price | AI runs/month | In one line |
 |---|---|---|---|
@@ -20,7 +87,15 @@ The hub every owner leaves the 2-day Business AI workshop with. It is free on da
 | Growth Mentorship | ₹1,50,000 once (6 months) | 3,000 | 6 AI staff on the owner's own WhatsApp (AiSensy) and Employz.ai, done-for-you setup, Company Brain, money campaigns, Control Room, Sales Training Gym, AI results, team of 10 |
 | LegacyWorkforce | ₹6,00,000 once (1 year) | 6,000 | 30 AI staff (6 in each of 5 departments, from 82 roles), the AI office, staff that act on their own, Tally/email/calendar, team of 25 |
 
-Each plan includes everything below it. **Every feature is managed from Admin → Features & plans**: move it to another plan (drag and drop), switch it off for everyone, rename it, change its description and menu order, choose whether locked pages show as a teaser, edit each plan's price and limits, give one owner a feature without changing their plan, and undo any change from the log. Defaults live in `backend/app/plans.py`; the admin's changes are stored in the database and apply within seconds. `docs/PHASES.md` lists every feature by plan, and `docs/Action Hub v2 - Feature List by Plan.pdf` is the same list for sharing.
+**Every feature is managed from Admin → Features & plans**: move it to another plan (drag and drop), switch it off for
+everyone, rename it, change its description and menu order, choose whether locked pages show as a teaser, edit each
+plan's price and limits, give one owner a feature without changing their plan, and undo any change from the log. Defaults
+live in `backend/app/plans.py`; the admin's changes are stored in the database and apply within seconds. `docs/PHASES.md`
+lists every feature by plan.
+
+**What new signups get** is chosen in Admin → Onboarding: the full hub (the default, `WELCOME_FULL_HUB=true`), only the
+3-Day pages, or only the L0 starter pages, until they pay. This access has no end date: switching the setting off later
+affects new signups only. A live event can also give its batch only the 3-Day pages (Admin → Live event).
 
 **Three rules hold everywhere:**
 
@@ -44,8 +119,23 @@ In the ₹1,999 Membership: the funnel leak finder and follow-ups on day 1, 3 an
 
 ```
 backend/     FastAPI + MongoDB (Motor)
-  app/plans.py              the six plans, 79 features, the admin's overrides, the menu
+  app/plans.py              the plans, the features, the admin's overrides, the menu, what new signups get
   app/routers/admin_config.py   Admin → Features & plans: move, switch, rename, menu order, plan settings, grants, change log + undo
+  app/v23.py, app/v24.py    the v2.3 and v2.4 setups, each applied once on the first start
+  ── v2.5 ──
+  app/backoffice.py         super admin / admin / coach levels, a coach's clients, "Open their hub", the write guard in a client's hub, the change log
+  app/routers/coach.py      the coach's pages and Admin → Coaches and Industry templates
+  app/templates_engine.py, app/template_features.py, app/template_content/   the 53 industries × 19 templates: preview, use, undo, blanks, make live
+  app/routers/templates.py  templates in a client's hub, saved items with HSN/SAC codes, the owner's "Your coach" page
+  app/routers/signup_form.py   the 13-question sign-up form and its PDF
+  app/xray.py, ai/xray_tasks.py   a client's activity and the X-Ray: facts, the AI brief, what this owner loses, the PDF and zip
+  app/site_looks.py         a page plan, headings and stock photos for each kind of business
+  app/event.py, routers/event.py   the live event: account first, the 13 questions, the pack (`docs/EVENT.md`)
+  ── v2.4 ──
+  app/ai_team.py, prospecting.py, lead_research.py, deal_fill.py, call_coach.py   AI team, Find new customers, lead briefs, the pipeline that fills itself, Call coach
+  ── v2.3 ──
+  app/engine_audit.py, crm.py, keyperson.py   the Engine Audit, the CRM and drag-and-drop pipeline, key-person knowledge
+  ── v2.2 and earlier ──
   app/day1.py, day1_runs.py, day1_render.py, routers/day1.py   the ₹99 webinar's Day-1 report: library and rules, queue, PNG/PDF, send, export
   app/sites.py              websites at <name>.SITES_DOMAIN (wildcard), /s/<name>, and own domains
   app/fetch.py, onboard.py  reading an owner's existing website safely (SSRF-guarded), voice/typed onboarding, Business AI Score
@@ -58,26 +148,29 @@ backend/     FastAPI + MongoDB (Motor)
   app/chat_ai.py            WhatsApp chats: AI replies, hand-over to a person, 24-hour window
   app/agents/growth.py      instant reply, AI Telecaller, re-calls, Control Room, Monday CEO report, AI results
   app/campaigns.py          money campaigns: approved once, sent 10am–7pm, daily cap
-  app/company_brain.py      price lists, FAQs, past quotations the AI staff answer from
+  app/company_brain.py      price lists, FAQs, past quotations the AI staff answer from (drafts are skipped until checked)
   app/roles_catalog.py, tools.py   the 82 roles and the ready-made AI tools
   app/agents/               scheduler, Send list (approvals), automations, the AI office
-  app/knowledge.py, routers/knowledge.py   v2.1 Knowledge Hub: sections, completeness, refresh-or-flag when it changes
-  app/dashboard_widgets.py, routers/dashboard.py   v2.1 Smart Dashboard: one entry per tile
-  app/compliance_rules.py, routers/compliance.py   v2.1 compliance calendar: the rules table (CA-reviewed), items, reminders, documents
-  app/cashflow.py, app/sales.py, routers/cashflow.py   v2.1 cash flow forecast and "Am I on target?"
-  app/followups.py, app/mailer.py, routers/followups.py   v2.1 automatic payment follow-ups; email through Amazon SES
-  app/brand_kit.py, app/designs.py, routers/brandkit.py   v2.1 brand kit: messages, design tokens, server-drawn designs
-  routers/sopset.py, routers/social.py, routers/leadideas.py   v2.1 SOP set, posting log, ways to get more leads
+  app/knowledge.py, routers/knowledge.py   Knowledge Hub: sections, completeness, refresh-or-flag when it changes
+  app/dashboard_widgets.py, routers/dashboard.py   Smart Dashboard: one entry per tile
+  app/compliance_rules.py, routers/compliance.py   compliance calendar: the rules table, items, reminders, documents
+  app/cashflow.py, app/sales.py, routers/cashflow.py   cash flow forecast and "Am I on target?"
+  app/followups.py, app/mailer.py, routers/followups.py   automatic payment follow-ups; email through Amazon SES
+  app/brand_kit.py, app/designs.py, routers/brandkit.py   brand kit: messages, design tokens, server-drawn designs
+  app/bankstatement.py, routers/expenses.py, routers/moneyinsights.py   bank statement reader, expenses, GST set-aside, customer risk
+  app/competitor_watch.py, routers/reputation.py   Competitor Watch, reviews and reputation
   app/files.py              small files (≤10 MB) in MongoDB: documents, logos, lead magnet PDFs
-  routers/inquiries.py, app/inbound.py, ai/proposal_tasks.py   v2.1 P1 inquiries, email in (SES → SNS), automatic proposal
-  routers/gateway.py, payments_in/   v2.1 P1 direct invoices, Razorpay → invoices and credit notes
-  routers/sitemagnets.py, ai/site_tasks.py   v2.1 P1 website edit by prompt, uploaded lead magnets
-  tests/                    316 tests — run before every deploy (the Day-1 500-report load test takes about a minute)
+  routers/inquiries.py, app/inbound.py, ai/proposal_tasks.py   inquiries, email in (SES → SNS), automatic proposal
+  routers/gateway.py, payments_in/   direct invoices, Razorpay → invoices and credit notes
+  ai/provider.py            one interface to the AI engines (anthropic | gemini | openai | mock), with backups and limits
+  tests/                    about 1,120 tests in 91 files — run before every deploy
   seed_demo.py              a demo hub: an owner on every plan with every v2 feature filled in
-frontend/    React + Vite, Blueprint design system; the menu comes from the server (the admin's order and names)
-docs/        PHASES.md · V2_PLAN.md · the three PDFs (developer guide, brochure, feature list by plan)
-qa/e2e.py    browser click-through: onboarding, score, writer, website, leads, plans, referral loop, admin (23 checks)
-qa/screens.py  screenshot sweep of every page for every plan and role, desktop and phone, flags sideways scrolling
+frontend/    React + Vite; the menu comes from the server (the admin's order and names)
+  public/overview.html      the OwnerDesk overview page, served at /overview
+docs/        the handoff for each version (V21_BUILD, V22_HANDOFF, V23_ENGINES_HANDOFF, V24_HANDOFF, V25_HANDOFF), specs, EVENT.md,
+             DAY1_REPORT.md, DEPLOY_CHECKLIST.md, DEPLOY_RAILWAY.md, GO_REAL.md, and the PDFs
+qa/          browser click-throughs and screenshot sweeps for each version (screens_v25.py and seed_v25.py for v2.5)
+relay/       the GeM relay (AWS Lambda in Mumbai) the tender finder sends its GeM requests through
 ```
 
 ## Run it on your laptop
@@ -113,29 +206,55 @@ Demo logins after `seed_demo.py` (the login code is shown on screen in developme
 
 In development, with no WhatsApp or SMS keys set, the login code is shown on the login screen — only when `APP_ENV=development` **and** `APP_URL` is localhost. Demo WhatsApp and voice connections (provider `demo`) write to the `outbox` collection instead of sending. `AI_PROVIDER=mock` returns fixed demo text, so everything can be clicked through without an AI key.
 
+For v2.5 (coaches, admins, super admin and templates), seed the QA hub instead:
+
+```bash
+cd backend
+export APP_ENV=development APP_URL=http://localhost:8000 DB_NAME=qa25 AI_PROVIDER=mock RUN_SCHEDULER=false \
+  ADMIN_PHONES=+919999900000,+919999900001 SUPERADMIN_PHONES=+919999900000
+python3 ../qa/seed_v25.py     # EMPTIES the qa25 database first. 9820000025 and 9820000007 (members), 9800700001 (their coach), 9999900000 (super admin), 9999900001 (admin)
+```
+
 ## Tests
 
 ```bash
 cd backend && pytest -q        # needs MongoDB at MONGO_URL; creates and wipes a throwaway database
 ```
 
-237 tests, including the v2 suites:
+About 1,120 tests. A few depend on the date (some fail late in the month) and fail on clean code too; `docs/V25_HANDOFF.md`
+section 5 lists them. On Windows more fail, for font and file reasons that don't apply to the Linux image. The suites cover:
 
-- **Admin:** moving, switching off, renaming and undoing features; core features protected; plan prices (Membership needs a new Razorpay plan id); grants.
-- **Free:** reading a website (redirects, sub-pages, contact details, 8 checks) and refusing private, odd or non-http addresses; voice/typed onboarding; the Business Score and share card; websites at `name.employz.ai`; visiting card; English polisher by plan.
-- **Membership and Action Program:** the week, streak and weekly score; festival calendar; member call questions; cohort board; tools by plan; Magic Number; Gaps scan; lead magnet bringing leads; offer ladder on the site; levers; portfolio letters; leak finder; Football Field stages; goal kinds.
-- **Running the Business:** A/B/C sorting; Excel/CSV import with merging; GST maths (CGST/SGST/IGST), invoices into Money owed; quote follow-ups on day 2/5/10 that never go out alone; customer desk; Employz.ai sync and webhook against a fake server.
-- **Day-1 report:** a phone-only run saved with no account, the code attaching it, a Razorpay payment upgrading the same account; findings by rule and the gap formula; 500 queued reports with no failures and no AI; the cohort CSV columns; the PNG (1080×1920, under 1 MB, brand colours) and the one-page A4 PDF; limits, the share page, sending and delivery status, the admin library.
-- **Growth and LegacyWorkforce:** encrypted connections; AiSensy, Meta and ElevenLabs request shapes; WhatsApp AI replies, hand-over, the 24-hour window, daily caps, Meta signatures; Telecaller in calling hours and the signed post-call webhook; Company Brain; money campaigns in hours with a daily cap; Control Room, Gym, results; 6-per-department workforce.
+- **v2.5:** roles and levels, a coach seeing only their own clients, the write guard in a client's hub, templates (use,
+  undo, blanks, HSN confirmation, drafts, special-industry review, every industry having every feature), the sign-up form
+  and its PDF, the event link, and the X-Ray (activity, paid filters, the PDF and zip, what each owner loses).
+- **v2.4 and v2.3:** the engine menu and setups, the Engine Audit, the CRM pipeline, key-person knowledge, AI team, Find new
+  customers, lead briefs, the pipeline that fills itself, Call coach.
+- **Admin:** moving, switching off, renaming and undoing features; core features protected; plan prices; grants.
+- **Free:** reading a website (redirects, sub-pages, contact details) and refusing private, odd or non-http addresses;
+  voice/typed onboarding; the Business Score; websites at `name.employz.ai`; visiting card.
+- **Membership and Action Program:** the week, streak and weekly score; festival calendar; member calls; cohort board;
+  Magic Number; Gaps scan; lead magnet; offer ladder; levers; portfolio; leak finder; end goals.
+- **Running the Business:** A/B/C sorting; Excel/CSV import; GST maths (CGST/SGST/IGST), invoices into Money owed; quote
+  follow-ups that never go out alone; Employz.ai sync against a fake server.
+- **Day-1 report:** a phone-only run, the code attaching it, a payment upgrading the same account; 500 queued reports with
+  no failures and no AI; the PNG and the A4 PDF.
+- **Growth and LegacyWorkforce:** encrypted connections; AiSensy, Meta and ElevenLabs request shapes; WhatsApp AI replies,
+  hand-over, the 24-hour window, daily caps, Meta signatures; Telecaller; Company Brain; money campaigns; the workforce.
 
 ## Deploy (Railway + MongoDB Atlas)
 
-Everything — the wildcard domain for `name.employz.ai`, the hub's WhatsApp templates, each Growth owner's AiSensy, Employz.ai and ElevenLabs connections, Razorpay — is in **docs/Action Hub v2 - Developer Guide.pdf**. In short:
+Everything — the wildcard domain for `name.employz.ai`, the hub's WhatsApp templates, each owner's AiSensy, Employz.ai and
+ElevenLabs connections, Razorpay — is in **docs/Action Hub v2 - Developer Guide.pdf** and `docs/DEPLOY_CHECKLIST.md`. In short:
 
 1. MongoDB Atlas M10 and Railway, both in Singapore; deploy this repo (the `Dockerfile` is picked up).
-2. Variables from `backend/.env.example`: at minimum `APP_ENV=production`, `APP_URL`, `MONGO_URL`, `JWT_SECRET`, `CONNECTIONS_KEY`, `ADMIN_PHONES`, an AI key, a login channel (AiSensy and/or MSG91), and `SITES_DOMAIN=employz.ai` with the wildcard record `*.employz.ai` added to Railway.
+2. Variables from `backend/.env.example`: at minimum `APP_ENV=production`, `APP_URL`, `MONGO_URL`, `JWT_SECRET`,
+   `CONNECTIONS_KEY`, `ADMIN_PHONES`, `SUPERADMIN_PHONES` (v2.5; empty means every admin is a super admin), an AI key, a
+   login channel (AiSensy and/or MSG91), and `SITES_DOMAIN=employz.ai` with the wildcard record `*.employz.ai` added to
+   Railway. v2.4: `GOOGLE_PLACES_API_KEY` for Find new customers, and 25 MB request bodies for call recordings.
 3. Payments: Razorpay keys, the ₹1,999 monthly plan id and the webhook.
-4. Check `GET /api/health`, log in with an admin number, review **Admin → Features & plans**, and create the workshop cohort.
+4. Check `GET /api/health`, log in with a super admin number, review **Admin → Features & plans** and **Admin → Onboarding**
+   (what new signups get), add the coaches in **Admin → Coaches**, make the reviewed industries live in **Admin → Industry
+   templates**, and create the event batch.
 
 The app refuses to start in production with a weak `JWT_SECRET` or a non-https `APP_URL`.
 
