@@ -9,7 +9,7 @@ Coach (or admin / super admin) — /api/coach:
     POST /clients/{id}/xray            make a new X-Ray (the AI writes it again)
     GET  /clients/{id}/xray.pdf        the X-Ray as a PDF
     GET  /xrays.zip?paid=&cohort=&q=   the X-Ray PDFs of the clients in the list (at most 100), in one zip
-    GET  /clients/{id}/signup-form[.pdf]   the client's 13 sign-up answers (the PDF downloads)
+    GET  /clients/{id}/signup-form[.pdf]   the client's sign-up answers (the PDF downloads)
     GET  /clients/{id}/blueprint       the Business Blueprint made from those answers (written when there's none, or the owner
                                        answered again): the editable fields, the coach's panel, whether it fits on 9 pages
     PUT  /clients/{id}/blueprint       {edits {path: text, or "" to go back to the written text}, coach_name, coach_phone}
@@ -245,7 +245,7 @@ async def client(client_id: str, user: dict = Depends(staff_user)):
 
 @router.get("/coach/clients/{client_id}/signup-form")
 async def client_signup_form(client_id: str, user: dict = Depends(staff_user)):
-    """The client's answers to the 13-question sign-up form, for their coach and the OwnerDesk team."""
+    """The client's answers to the sign-up form, for their coach and the OwnerDesk team."""
     from . import signup_form as sf
     owner = await _client(user, client_id)
     d = await sf.answers_of(owner["_id"])

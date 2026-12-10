@@ -105,7 +105,7 @@ async def activity(owner: dict, limit: int = 200) -> list[dict]:
         add(r.get("created_at"), f"Used AI: {RUN_LABELS.get(r.get('kind'), str(r.get('kind', 'a task')).replace('_', ' '))}", "ai")
     form = await d.signup_forms.find_one({"_id": ws}, {"at": 1})
     if form:
-        add(form.get("at"), "Filled in the 13-question sign-up form", "signup_form")
+        add(form.get("at"), "Filled in the sign-up form", "signup_form")
     async for p in d.event_runs.find({"user_id": ws}, {"saved_at": 1, "created_at": 1, "cohort": 1}):
         add(p.get("saved_at") or p.get("created_at"), f"Built their event pack{' at ' + p['cohort'] if p.get('cohort') else ''}", "event_pack")
     async for u in d.template_uses.find({"ws": ws, "by": ws}).sort("at", -1).limit(50):
@@ -309,7 +309,7 @@ def pdf(f: dict, doc: dict) -> bytes:
         story += [p(f"Their sign-up answers ({f['answered_at']})", h2),
                   table([[p(q, small), p(a, bold)] for _, q, a in f["answers"]], [104 * mm, 70 * mm])]
     else:
-        story += [p("Their sign-up answers", h2), p("They haven't filled in the 13-question sign-up form.", small)]
+        story += [p("Their sign-up answers", h2), p("They haven't filled in the sign-up form.", small)]
     acts = f["activity"][:40]
     story += [p("Activity (most recent first)", h2),
               table([[p(a["when"], small), p(a["what"])] for a in acts], [44 * mm, 130 * mm]) if acts else p("Nothing recorded yet.", small)]

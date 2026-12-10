@@ -15,7 +15,7 @@ SUPER = "+919999900000"
 COACH = "9800800001"
 OTHER_COACH = "9800800009"
 
-ANSWERS = {"q1": "Manufacturing", "q2": "We make invented packaging boxes for food companies in Gujarat.", "q3": "2–10",
+ANSWERS = {"q1": "Manufacturing", "q14": "₹1 – 5 crore", "q15": "5–10 years", "q2": "We make invented packaging boxes for food companies in Gujarat.", "q3": "2–10",
            "q4": "Other businesses", "q5": "Referrals", "q6": "Not yet", "q7": "No website", "q8": "Next day or later",
            "q9": "From memory", "q10": "It stops", "q11": "Never or rarely", "q12": "I ask someone",
            "q13": ["Replying and quoting", "Follow-ups and payments"]}
@@ -63,7 +63,7 @@ async def test_the_coach_sees_what_the_client_did(client):
     _, coach, unpaid_c, (unpaid, _, stranger) = await _setup()
     a = (await coach.get(f"/api/coach/clients/{unpaid}/activity")).json()["activity"]
     whats = [x["what"] for x in a]
-    assert "Logged in" in whats and "Filled in the 13-question sign-up form" in whats and "Made their OwnerDesk account" in whats
+    assert "Logged in" in whats and "Filled in the sign-up form" in whats and "Made their OwnerDesk account" in whats
     assert a == sorted(a, key=lambda x: x["at"], reverse=True)
     # only their own clients
     assert (await coach.get(f"/api/coach/clients/{stranger}/activity")).status_code == 404

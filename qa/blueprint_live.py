@@ -19,7 +19,7 @@ os.environ["AI_PROVIDER"] = "anthropic"
 from app import blueprint as bpm, blueprint_pdf  # noqa: E402
 from app.config import settings  # noqa: E402
 
-ANSWERS = {"q1": "Manufacturing", "q2": "We make corrugated boxes and cartons for FMCG and pharma companies across Maharashtra.",
+ANSWERS = {"q1": "Manufacturing", "q14": "₹1 – 5 crore", "q15": "5–10 years", "q2": "We make corrugated boxes and cartons for FMCG and pharma companies across Maharashtra.",
            "q3": "11–30", "q4": "Other businesses", "q5": "Referrals", "q6": "Tried ChatGPT a few times",
            "q7": "Have one, but no enquiries", "q8": "Same day", "q9": "Diary, WhatsApp or Excel", "q10": "It stops",
            "q11": "Never or rarely", "q12": "I check Tally or Excel myself", "q13": ["Follow-ups and payments", "Running daily work"]}

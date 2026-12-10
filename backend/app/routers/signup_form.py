@@ -1,5 +1,5 @@
 """
-v2.5 sign-up form: the 13 questions a new owner answers after signing up and filling in their business info (on the welcome
+v2.5 sign-up form: the 15 questions a new owner answers after signing up and filling in their business info (on the welcome
 call before the Business AI one-day event). Their coach uses the answers to prepare a blueprint for the business. Only coaches
 and the OwnerDesk team download the answers as a PDF (from the client's page) and share it with the client; the owner can't.
 
@@ -10,7 +10,7 @@ Owner:  GET  /api/signup-form          the questions, their answers so far, whet
 Coach:  GET  /api/coach/clients/{id}/signup-form       the answers (coach.py)
         GET  /api/coach/clients/{id}/signup-form.pdf   the answers as a PDF
 
-signup_forms {_id: ws, answers {q1..q13}, at, by}
+signup_forms {_id: ws, answers {q1..q15}, at, by}   (forms sent before q14 and q15 existed show them as "Not answered")
 """
 from datetime import datetime, timezone
 from io import BytesIO
@@ -26,7 +26,7 @@ router = APIRouter(prefix="/api")
 # Owners created from this moment are asked on their first login; older owners can still fill it in from the menu.
 REQUIRED_FROM = datetime(2026, 12, 9, tzinfo=timezone.utc)
 
-INTRO = {"title": "Tell us about your business", "intro": "13 quick questions. About 3 minutes.",
+INTRO = {"title": "Tell us about your business", "intro": "15 quick questions. About 3 minutes.",
          "second": "Your coach uses your answers to prepare a blueprint for your business before the event.", "button": "Start"}
 CLOSING = {"title": "Thank you. Your answers are in.", "line": "Your coach will call you before the event to walk you through your blueprint.",
            "button": "Go to my OwnerDesk"}
@@ -37,6 +37,11 @@ SECTIONS = [
         {"id": "q2", "text": "In one line, what do you sell and to whom?", "kind": "text",
          "example": "We make packaging boxes for food companies in Gujarat."},
         {"id": "q3", "text": "How many people work in the business?", "kind": "one", "options": ["Just me", "2–10", "11–30", "More than 30"]},
+        # added 10 Dec 2026, after the first 13 (their ids follow on, so q1..q13 keep their meaning for the blueprint and X-Ray)
+        {"id": "q14", "text": "What is your business's yearly revenue, roughly?", "kind": "one",
+         "options": ["Less than ₹25 lakh", "₹25 lakh – ₹1 crore", "₹1 – 5 crore", "₹5 – 25 crore", "More than ₹25 crore", "Prefer not to say"]},
+        {"id": "q15", "text": "How long have you been running this business?", "kind": "one",
+         "options": ["Less than 1 year", "1–3 years", "3–5 years", "5–10 years", "More than 10 years"]},
         {"id": "q4", "text": "Who do you mainly sell to?", "kind": "one", "options": ["Other businesses", "Individual customers", "Both"]},
         {"id": "q5", "text": "Where do most of your new customers come from today?", "kind": "one",
          "options": ["Referrals", "IndiaMART or JustDial", "Website or social media", "Walk-ins", "Sales team or dealers"]},

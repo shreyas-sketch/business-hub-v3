@@ -136,7 +136,7 @@ function SignupAnswers({ id }) {
         <span className="label">Sign-up form</span>
         {s.done && <a className="btn sm primary" href={`/api/coach/clients/${id}/blueprint.pdf`} download>Download the Business Blueprint (PDF)</a>}
       </div>
-      {!s.done ? <p className="small muted">They haven't filled in the 13-question sign-up form yet. New owners are asked as soon as they sign up.</p> : (
+      {!s.done ? <p className="small muted">They haven't filled in the 15-question sign-up form yet. New owners are asked as soon as they sign up.</p> : (
         <>
           <p className="small">Filled in {new Date(s.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}. Use it to prepare their blueprint before the event.</p>
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -173,7 +173,7 @@ function Blueprint({ id, hasForm }) {
   if (!hasForm) return (
     <div className="panel">
       <span className="label">Business Blueprint</span>
-      <p className="small muted">The blueprint is written from the owner's 13 sign-up answers. They haven't filled them in yet; it's made as soon as they do.</p>
+      <p className="small muted">The blueprint is written from the owner's sign-up answers. They haven't filled them in yet; it's made as soon as they do.</p>
     </div>
   );
   const changed = Object.keys(draft).length > 0 || (b && (coach.name !== b.coach.name || coach.phone !== b.coach.phone));
