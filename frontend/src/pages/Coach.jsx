@@ -12,7 +12,10 @@ export function CoachClients() {
   const { me } = useHub();
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
-  const [d, reload] = useLoad(`/coach/clients${search ? `?q=${encodeURIComponent(search)}` : ""}`);
+  const [paid, setPaid] = useState("");
+  const [cohort, setCohort] = useState("");
+  const params = new URLSearchParams({ ...(search && { q: search }), ...(paid && { paid }), ...(cohort && { cohort }) }).toString();
+  const [d, reload] = useLoad(`/coach/clients${params ? `?${params}` : ""}`);
   const admin = me.user.level === "admin" || me.user.level === "superadmin";
   const list = d?.clients || [];
   const [others, setOthers] = useState(null);
@@ -31,15 +34,35 @@ export function CoachClients() {
         <button className="btn" type="submit">Search</button>
         {search && <button className="btn ghost" type="button" onClick={() => { setQ(""); setSearch(""); }}>Clear</button>}
       </form>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <select className="select" style={{ width: "auto" }} value={paid} onChange={(e) => setPaid(e.target.value)} aria-label="Paid or not">
+          <option value="">Paid and not paid</option>
+          <option value="no">Didn't pay for Membership</option>
+          <option value="yes">Paying members</option>
+        </select>
+        {(d?.cohorts || []).length > 0 && (
+          <select className="select" style={{ width: "auto" }} value={cohort} onChange={(e) => setCohort(e.target.value)} aria-label="Event batch">
+            <option value="">Every event batch</option>
+            {d.cohorts.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        )}
+        {list.length > 0 && (
+          <a className="btn sm primary" href={`/api/coach/xrays.zip${params ? `?${params}` : ""}`} download
+            title="An X-Ray PDF for each client in this list (at most 100). New ones are written by AI, so a big batch takes a minute or two.">
+            Download X-Rays for this list ({Math.min(list.length, 100)})
+          </a>
+        )}
+      </div>
       {!d ? <Loading /> : !list.length ? (
-        <Empty>{search ? "No client matches that search." : admin ? "No business owners yet." : "No clients are assigned to you yet. The OwnerDesk team assigns clients one by one or a whole event batch."}</Empty>
+        <Empty>{search || paid || cohort ? "No client matches this list." : admin ? "No business owners yet." : "No clients are assigned to you yet. The OwnerDesk team assigns clients one by one or a whole event batch."}</Empty>
       ) : (
         <table className="t cards">
-          <thead><tr><th>Business</th><th>Industry</th><th>Templates</th><th>Setup</th><th>Last seen</th><th /></tr></thead>
+          <thead><tr><th>Business</th><th>Membership</th><th>Industry</th><th>Templates</th><th>Setup</th><th>Last seen</th><th /></tr></thead>
           <tbody>{list.map((c) => (
             <tr key={c.id}>
               <td><Link to={`/coach/clients/${c.id}`}><b>{c.business || c.name || localPhone(c.phone)}</b></Link>
                 <div className="small muted">{c.name}{c.city ? ` · ${c.city}` : ""} · {c.plan}{c.cohort ? ` · ${c.cohort}` : ""}</div></td>
+              <td data-l="Membership">{c.paid ? <Pill kind="on">Paid</Pill> : <Pill kind="warn">Didn't pay</Pill>}</td>
               <td data-l="Industry" className="small">{c.industry || <span className="muted">Not picked</span>}</td>
               <td data-l="Templates">{!c.industry ? <Pill kind="warn">Pick the industry</Pill> : <Pill kind="on">{c.templates_used} used</Pill>}</td>
               <td data-l="Setup" className="small">{c.signup_form ? <Pill kind="on">Sign-up form filled</Pill> : <Pill kind="warn">No sign-up form</Pill>}
@@ -127,6 +150,72 @@ function SignupAnswers({ id }) {
   );
 }
 
+/** The X-Ray: the AI's brief for the coach's call after the event, and its PDF. */
+function XRay({ id }) {
+  const { toast } = useHub();
+  const [x, setX] = useState(null);
+  const [err, setErr] = useState("");
+  const [open, setOpen] = useState(false);
+  const load = async () => { setErr(""); try { setX(await api(`/coach/clients/${id}/xray`)); setOpen(true); } catch (e) { setErr(e.message); } };
+  const b = x?.brief;
+  return (
+    <div className="panel">
+      <div className="row between">
+        <span className="label">X-Ray · the brief for your call</span>
+        <a className="btn sm primary" href={`/api/coach/clients/${id}/xray.pdf`} download>Download the X-Ray (PDF)</a>
+      </div>
+      <p className="small muted">After the event: what they answered, built and did, where they're stuck, {x?.paid ? "and what to do next" : "what they'd miss without Membership"}, and what to say on the call. Written by AI from their facts; kept for a day.</p>
+      {!x ? <Busy className="btn sm" run={load}>Show the X-Ray here</Busy> : (
+        <>
+          <div className="row" style={{ gap: 8, alignItems: "center" }}>
+            {x.paid ? <Pill kind="on">Paid</Pill> : <Pill kind="warn">Didn't pay</Pill>}
+            <span className="small muted">{x.access} · made {ago(x.at)}{x.by ? ` for ${x.by}` : ""}{x.source === "rules" ? " · written by rules (the AI wasn't available)" : ""}</span>
+            <button className="btn sm ghost" onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"}</button>
+            <Busy className="btn sm ghost" run={async () => { setX(await api(`/coach/clients/${id}/xray`, { method: "POST" })); setOpen(true); toast("New X-Ray written"); }}>Write it again</Busy>
+          </div>
+          {open && b && (
+            <div className="stack" style={{ marginTop: 8 }}>
+              <p><b>{b.headline}</b></p>
+              <div className="grid2" style={{ alignItems: "start" }}>
+                <div><span className="label">Where they're stuck</span><ul className="tp-list small">{b.stuck.map((t, i) => <li key={i}>{t}</li>)}</ul></div>
+                <div><span className="label">What they built and did</span><ul className="tp-list small">{b.built.map((t, i) => <li key={i}>{t}</li>)}</ul></div>
+              </div>
+              {b.miss.length > 0 && (<>
+                <span className="label">{x.paid ? "Membership features to use next" : "What they'd miss without Membership"}</span>
+                <table className="t cards"><tbody>{b.miss.map((m, i) => <tr key={i}><td><b>{m.feature}</b></td><td data-l="Why" className="small">{m.why}</td></tr>)}</tbody></table>
+              </>)}
+              <span className="label">On the call</span>
+              <ol className="small">{b.talking_points.map((t, i) => <li key={i}>{t}</li>)}</ol>
+              <p className="small"><b>Ask:</b> {b.question}</p>
+            </div>
+          )}
+        </>
+      )}
+      <FormError msg={err} />
+    </div>
+  );
+}
+
+/** What the client did in OwnerDesk, newest first. */
+function Activity({ id }) {
+  const [a, setA] = useState(null);
+  const [all, setAll] = useState(false);
+  React.useEffect(() => { api(`/coach/clients/${id}/activity`).then((r) => setA(r.activity)).catch(() => setA([])); }, [id]);
+  if (!a) return null;
+  const shown = all ? a : a.slice(0, 12);
+  return (
+    <div className="panel">
+      <span className="label">Their activity in OwnerDesk</span>
+      {!a.length ? <Empty>Nothing recorded yet.</Empty> : (
+        <>
+          {shown.map((x, i) => <div key={i} className="tp-row"><p className="small" style={{ margin: 0 }}>{x.what}</p><span className="small muted">{x.when}</span></div>)}
+          {a.length > 12 && <button className="btn sm ghost" onClick={() => setAll(!all)}>{all ? "Show less" : `Show all ${a.length}`}</button>}
+        </>
+      )}
+    </div>
+  );
+}
+
 /** One client: progress, industry and go-ahead, load the templates, notes, and what changed. */
 export function CoachClient() {
   const { id } = useParams();
@@ -143,7 +232,7 @@ export function CoachClient() {
   const t = d.templates;
   return (
     <Sheet kicker="Coach · Client" id="C-02" title={<>{c.business || c.name || "This client"}<em>.</em></>}
-      sub={`${c.name}${c.city ? ` · ${c.city}` : ""} · ${c.plan}${c.cohort ? ` · batch ${c.cohort}` : ""} · last seen ${c.last_seen ? ago(c.last_seen) : "never"}`}
+      sub={`${c.name}${c.city ? ` · ${c.city}` : ""} · ${c.paid ? "paid" : "didn't pay"} · ${c.plan}${c.cohort ? ` · batch ${c.cohort}` : ""} · last seen ${c.last_seen ? ago(c.last_seen) : "never"}`}
       actions={<><Link className="btn ghost" to="/coach">All clients</Link>
         {d.level === "coach" && <Busy className="btn ghost" run={async () => {
           if (!window.confirm("Take this owner off your client list?")) return;
@@ -157,7 +246,12 @@ export function CoachClient() {
         <p className="small muted">Open their hub to see the details: customers, chats, invoices, money owed and everything else.</p>
       </div>
 
-      <SignupAnswers id={c.id} />
+      <XRay id={c.id} />
+
+      <div className="grid2" style={{ alignItems: "start" }}>
+        <SignupAnswers id={c.id} />
+        <Activity id={c.id} />
+      </div>
 
       <div className="grid2" style={{ alignItems: "start" }}>
         <div className="panel">

@@ -110,6 +110,7 @@ async def login_with_code(phone: str, body: VerifyIn, request: Request, response
     role = "admin" if bo.is_admin_phone(phone) else "coach" if await bo.coach_for(user) else "owner"
     await db().users.update_one({"_id": user["_id"]}, {"$set": {"last_seen_at": now(), "role": role}})
     user["role"] = role
+    await track("login", user["_id"])
     issue_session(response, user)
     from ..day1_runs import attach_runs  # the number is now proven, so reports made with it can be opened here
     try:
@@ -166,6 +167,7 @@ async def _finish_login(user: dict, response: Response) -> None:
         raise HTTPException(403, "This account has been paused. Please contact the Business AI team.")
     role = "admin" if user["phone"] in settings.admin_phones else "owner"  # ADMIN_PHONES is the single source of truth
     await db().users.update_one({"_id": user["_id"]}, {"$set": {"last_seen_at": now(), "role": role}})
+    await track("login", user["_id"])
     issue_session(response, user)
 
 

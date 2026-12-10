@@ -57,6 +57,7 @@ async def ensure_indexes() -> None:
     except Exception:
         pass
     await d.events.create_index([("type", 1), ("at", -1)])
+    await d.events.create_index([("user_id", 1), ("at", -1)])     # a client's activity, for their coach
     await d.cohorts.create_index("code", unique=True)
     await d.referral_rewards.create_index([("referrer_id", 1), ("friend_id", 1)], unique=True)
 
