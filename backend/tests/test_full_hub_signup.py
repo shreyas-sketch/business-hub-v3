@@ -40,7 +40,7 @@ async def test_a_new_signup_gets_every_feature_including_paid_only_ones(client):
 
 async def test_email_signups_get_it_and_team_members_use_the_owners_plan(client):
     await full_hub_on(client)
-    r = await client.post("/api/auth/register", json={"phone": "9833022222", "email": "asha@example.in", "password": "long-enough"})
+    r = await client.post("/api/auth/register", json={"name": "Asha", "phone": "9833022222", "email": "asha@example.in", "password": "long-enough"})
     assert r.status_code == 200, r.text
     assert (await client.get("/api/me")).json()["user"]["plan_source"] == "welcome"
     await db().team_invites.insert_one({"_id": "inv1", "owner_id": "someone", "phone": "+919833033333", "status": "pending", "role": "staff"})
