@@ -27,7 +27,7 @@ once, on the first start.
 | Change setup content in a client's hub (website text, Knowledge Hub, SOPs, brand kit…) | Yes | Yes | Own clients | — | — | — |
 | Send messages, touch money, contacts or plans in a client's hub | No | No | No | — | — | — |
 | Set the industry and load or undo industry templates | Yes | Yes | Own clients | No | No | No |
-| Download the sign-up form PDF, see activity, make the X-Ray | Everyone | Everyone | Own clients | No | No | No |
+| Download the Business Blueprint or the sign-up answers, see activity, make the X-Ray | Everyone | Everyone | Own clients | No | No | No |
 | Check, edit, approve and send the Business Blueprint | Everyone | Everyone | Own clients | No | No | No |
 | Confirm an HSN/SAC code, mark a Company Brain draft checked | No | No | No | Yes | No | No |
 
@@ -41,7 +41,7 @@ once, on the first start.
 
 - **Coach (`/coach`).** The coach's clients, given one by one or as a whole event batch, and any owner they find and add.
   Each client shows **Paid / Didn't pay** and setup progress, with filters for paid status and event batch. Per client: the
-  **sign-up form PDF**, the **activity** (logins, leads, quotations, invoices, AI used, the event pack, templates), notes for
+  **Business Blueprint** and the **sign-up answers**, the **activity** (logins, leads, quotations, invoices, AI used, the event pack, templates), notes for
   the owner, the change log, "Load the ready templates for them", and "Open their hub".
 - **X-Ray.** An AI brief for the coach's call after the event, as a PDF, one client at a time or a zip for the filtered list
   (at most 100). It says where they're stuck (from their 13 answers), what they built and did, and what to say on the call.
@@ -56,7 +56,8 @@ once, on the first start.
   retry, then the standard text for that field only. Without Claude (`AI_PROVIDER=mock` or no `ANTHROPIC_API_KEY`) every
   field is the standard text and the blueprint is still complete. The coach edits the written parts, sets their name and
   phone, previews the PDF, approves it, downloads it, sends it on WhatsApp by hand and marks it sent; call notes beside the
-  editor never go in the PDF. The owner doesn't see it in their hub.
+  editor never go in the PDF. The owner doesn't see it in their hub. The main download on the client's page, and the link
+  in Admin → Coaches, is the blueprint; the plain list of answers is a smaller "Just the answers" button beside it.
 - **Industry templates.** 53 industries × 19 features (1,005 templates, all AI-drafted, each industry starting as Draft
   until a super admin reads it and presses Make live). Templates fill only what's empty, every use can be undone, blanks are
   filled from the Knowledge Hub or with a typical value marked "to check", and switching the industry replaces everything
@@ -65,8 +66,8 @@ once, on the first start.
   (Alcohol, Funeral, Immigration, Aerospace, Oil & Gas) need a named reviewer before they go live. A feature the client's
   plan doesn't include still gets its template (marked "Needs <plan>"): "Load for them" fills it, or "Put it in" on the
   Industry templates page, so it's ready the day they upgrade. Only features switched off for everyone get none.
-- **Sign-up form.** 13 questions after sign-up and the business info (about 3 minutes). Only coaches and the OwnerDesk team
-  download the answers as a PDF.
+- **Sign-up form.** 13 questions after sign-up and the business info (about 3 minutes). Sending it writes the owner's
+  Business Blueprint. Only coaches and the OwnerDesk team download the blueprint or the answers.
 - **Event link (`/event?e=CODE`).** Make the account first (name and WhatsApp number, 6-digit code), then the 13 questions,
   then website and GST for the pack, which goes straight into the account (`docs/EVENT.md`).
 - **Websites.** Each kind of business gets its own page plan, headings and stock photo searches (`app/site_looks.py`); the
