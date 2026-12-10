@@ -91,6 +91,13 @@ class Settings:
     gemini_api_keys: str = os.getenv("GEMINI_API_KEYS", "")
     openai_api_keys: str = os.getenv("OPENAI_API_KEYS", "")
     ai_fallback: str = os.getenv("AI_FALLBACK", "").strip().lower()
+    # The Business Blueprint (v2.5): one Claude call per owner, always Claude, on its own model (a Sonnet writes it better
+    # than the hub's quick default). Blueprints written at the same time, per server process; its own cost per million tokens.
+    blueprint_model: str = os.getenv("BLUEPRINT_MODEL", "claude-sonnet-5-5").strip()
+    blueprint_effort: str = os.getenv("BLUEPRINT_EFFORT", "medium").strip().lower()
+    blueprint_at_once: int = _int("BLUEPRINT_AT_ONCE", 8)
+    blueprint_cost_in_per_m: float = _float("BLUEPRINT_COST_INR_PER_M_INPUT", 170.0)
+    blueprint_cost_out_per_m: float = _float("BLUEPRINT_COST_INR_PER_M_OUTPUT", 850.0)
 
     # Messaging: the hub's own WhatsApp number, through a WhatsApp tool (v2.3: any of aisensy | wati | interakt | meta; aisensy
     # is the default, so an existing setup changes nothing), with SMS fallback via MSG91 for login codes. Empty = development

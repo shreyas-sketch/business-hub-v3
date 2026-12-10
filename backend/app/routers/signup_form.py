@@ -126,6 +126,8 @@ async def save_form(body: FormIn, user: dict = Depends(current_user)):
     await db().signup_forms.replace_one({"_id": user["_id"]}, {"_id": user["_id"], "answers": answers, "at": now(), "by": user["_id"]}, upsert=True)
     from ..services import track
     await track("signup_form_done", user["_id"])
+    from .. import blueprint
+    blueprint.after_submit(user["_id"])   # the Business Blueprint is written in the background, ready for the coach
     return {"done": True, "closing": CLOSING}
 
 

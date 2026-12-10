@@ -10,6 +10,12 @@ Coach (or admin / super admin) — /api/coach:
     GET  /clients/{id}/xray.pdf        the X-Ray as a PDF
     GET  /xrays.zip?paid=&cohort=&q=   the X-Ray PDFs of the clients in the list (at most 100), in one zip
     GET  /clients/{id}/signup-form[.pdf]   the client's 13 sign-up answers (the PDF downloads)
+    GET  /clients/{id}/blueprint       the Business Blueprint made from those answers (written when there's none, or the owner
+                                       answered again): the editable fields, the coach's panel, whether it fits on 9 pages
+    PUT  /clients/{id}/blueprint       {edits {path: text, or "" to go back to the written text}, coach_name, coach_phone}
+    POST /clients/{id}/blueprint/regenerate  {discard_edits}   Claude writes it again (the coach's edits stay unless discarded)
+    POST /clients/{id}/blueprint/approve | /sent                the states: draft → approved → sent
+    GET  /clients/{id}/blueprint.pdf   the 9-page PDF
     GET  /find?q=                    a coach searching every business owner (only the last 4 phone digits until theirs)
     POST|DELETE /clients/{id}/add      a coach adds an owner to, or takes them off, their own client list
     GET  /clients/{id}                 one client: progress in numbers, their template page, my notes, the change log
@@ -30,6 +36,7 @@ Admin — /api/admin (admins; changes to the library and to industries: super ad
     POST /templates/suggestions/{id}/done                     super admin
     GET  /changes?client=&by=           what coaches and admins changed in owners' hubs
 """
+import asyncio
 import re
 from datetime import timedelta
 
@@ -77,7 +84,14 @@ async def summary(owner: dict) -> dict:
             "unlocked": bool(pick.get("unlocked")), "suggested": None if pick.get("industry") else await te.suggest(ws),
             "knowledge_percent": kh, "website": site.get("status") or "none", "templates_used": used,
             "signup_form": bool(await db().signup_forms.find_one({"_id": ws}, {"_id": 1})), "paid": plans.is_paid(owner),
+            **(await _blueprint_line(ws)),
             "last_seen": owner["last_seen_at"].isoformat() if owner.get("last_seen_at") else None}
+
+
+async def _blueprint_line(ws: str) -> dict:
+    bp = await db().blueprints.find_one({"_id": ws}, {"state": 1, "fallback_fields": 1, "source": 1})
+    return {"blueprint": bp.get("state") if bp else None,
+            "blueprint_standard": bool(bp and bp.get("source") == "ai" and bp.get("fallback_fields"))}
 
 
 async def progress(owner: dict) -> list[dict]:
@@ -251,6 +265,135 @@ async def client_signup_form_pdf(client_id: str, user: dict = Depends(staff_user
     data = sf.pdf(d["answers"], d.get("at"), b.get("name", ""), owner.get("name", ""), owner.get("phone", ""), b.get("city", ""))
     name = re.sub(r"[^A-Za-z0-9]+", "-", b.get("name") or owner.get("name") or "owner").strip("-")[:50] or "owner"
     return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="Sign-up-form-{name}.pdf"'})
+
+
+# ───────────────────────── the Business Blueprint ─────────────────────────
+async def _blueprint_for(user: dict, client_id: str) -> tuple[dict, dict]:
+    from .. import blueprint as bpm
+    owner = await _client(user, client_id)
+    try:
+        bp = await bpm.ensure(owner["_id"], user)
+    except bpm.NoForm:
+        raise HTTPException(404, "This owner hasn't filled in the sign-up form yet, so there is no blueprint.")
+    if not (bp.get("coach") or {}).get("name"):          # the coach's name and phone fill in from their profile
+        c = await bo.coach_for(user)
+        if c:
+            bp["coach"] = {"name": c["name"], "phone": c["phone"], "coach_id": c["_id"]}
+            await db().blueprints.update_one({"_id": bp["_id"]}, {"$set": {"coach": bp["coach"]}})
+    return owner, bp
+
+
+async def _blueprint_view(owner: dict, bp: dict) -> dict:
+    from .. import blueprint as bpm, blueprint_pdf
+    b = await db().businesses.find_one({"owner_id": owner["_id"]}, {"name": 1}) or {}
+    doc = bpm.document(bp, owner, b)
+    _, pages = await asyncio.to_thread(blueprint_pdf.render, doc)
+    out = bpm.view({**bp, "overflow": pages != blueprint_pdf.PAGES}, doc)
+    out["pages"] = pages
+    out["whatsapp"] = owner.get("phone", "")
+    return out
+
+
+@router.get("/coach/clients/{client_id}/blueprint")
+async def client_blueprint(client_id: str, user: dict = Depends(staff_user)):
+    owner, bp = await _blueprint_for(user, client_id)
+    return await _blueprint_view(owner, bp)
+
+
+class BlueprintEdit(BaseModel):
+    edits: dict[str, str | None] = Field(default_factory=dict)
+    coach_name: str | None = Field(default=None, max_length=80)
+    coach_phone: str | None = Field(default=None, max_length=24)
+
+
+@router.put("/coach/clients/{client_id}/blueprint")
+async def edit_blueprint(client_id: str, body: BlueprintEdit, user: dict = Depends(staff_user)):
+    """The coach's edits to the written fields (library items, statuses and the order are locked). "" goes back to the
+    written text. An approved blueprint that is changed goes back to draft, to be approved again."""
+    from .. import blueprint as bpm
+    owner, bp = await _blueprint_for(user, client_id)
+    edits = bpm.edits_of(bp)
+    problems = {}
+    for path, text in body.edits.items():
+        text = " ".join((text or "").split())
+        written = bpm._get(bp["generated"], path) if path in bpm.EDITABLE else None
+        if path in bpm.EDITABLE and (not text or text == written):
+            edits.pop(path, None)
+            continue
+        bad = bpm.edit_problems(path, text)
+        if bad:
+            problems[path] = bad
+        else:
+            edits[path] = text
+    if problems:
+        path, bad = next(iter(problems.items()))
+        raise HTTPException(400, {"code": "edit", "path": path, "problems": problems, "message": f"{bpm.label_of(path)} {bad[0]}."})
+    patch = {"coach_edits": [{"path": k, "text": v} for k, v in edits.items()]}
+    coach = dict(bp.get("coach") or {})
+    if body.coach_name is not None:
+        coach["name"] = " ".join(body.coach_name.split())
+    if body.coach_phone is not None:
+        coach["phone"] = body.coach_phone.strip()
+    patch["coach"] = coach
+    changed = patch["coach_edits"] != (bp.get("coach_edits") or []) or coach != (bp.get("coach") or {})
+    if changed and bp.get("state") == "approved":
+        patch.update(state="draft", approved_at=None, approved_by=None)
+    await db().blueprints.update_one({"_id": bp["_id"]}, {"$set": patch})
+    if changed:
+        await bo.audit(user, user["_level"], owner["_id"], "blueprint_edit", {"text": "Edited the Business Blueprint"})
+    return await _blueprint_view(owner, {**bp, **patch})
+
+
+class RegenIn(BaseModel):
+    discard_edits: bool = False
+
+
+@router.post("/coach/clients/{client_id}/blueprint/regenerate")
+async def regenerate_blueprint(client_id: str, body: RegenIn | None = None, user: dict = Depends(staff_user)):
+    from .. import blueprint as bpm
+    owner = await _client(user, client_id)
+    await rate_limit(f"blueprint:{user['_id']}", 40, 3600, "That's a lot of new blueprints in an hour. Try again a little later.")
+    try:
+        bp = await bpm.generate(owner["_id"], user, discard_edits=bool(body and body.discard_edits))
+    except bpm.NoForm:
+        raise HTTPException(404, "This owner hasn't filled in the sign-up form yet, so there is no blueprint.")
+    await bo.audit(user, user["_level"], owner["_id"], "blueprint_regenerate", {"text": "Wrote the Business Blueprint again"})
+    return await _blueprint_view(owner, bp)
+
+
+async def _set_state(user: dict, client_id: str, state: str) -> dict:
+    owner, bp = await _blueprint_for(user, client_id)
+    if state == "sent" and bp.get("state") == "draft":
+        raise HTTPException(400, "Approve the blueprint before you mark it as sent.")
+    stamp = {"approved": {"approved_at": now(), "approved_by": user["_id"]}, "sent": {"sent_at": now(), "sent_by": user["_id"]}}[state]
+    await db().blueprints.update_one({"_id": bp["_id"]}, {"$set": {"state": state, **stamp}})
+    await bo.audit(user, user["_level"], owner["_id"], f"blueprint_{state}",
+                   {"text": {"approved": "Approved the Business Blueprint", "sent": "Sent the Business Blueprint"}[state]})
+    return await _blueprint_view(owner, {**bp, "state": state, **stamp})
+
+
+@router.post("/coach/clients/{client_id}/blueprint/approve")
+async def approve_blueprint(client_id: str, user: dict = Depends(staff_user)):
+    return await _set_state(user, client_id, "approved")
+
+
+@router.post("/coach/clients/{client_id}/blueprint/sent")
+async def sent_blueprint(client_id: str, user: dict = Depends(staff_user)):
+    return await _set_state(user, client_id, "sent")
+
+
+@router.get("/coach/clients/{client_id}/blueprint.pdf")
+async def blueprint_pdf_file(client_id: str, inline: bool = False, user: dict = Depends(staff_user)):
+    """The 9-page PDF; inline=1 shows it in the page (the coach's preview), otherwise it downloads."""
+    from fastapi.responses import Response
+    from .. import blueprint as bpm, blueprint_pdf
+    owner, bp = await _blueprint_for(user, client_id)
+    b = await db().businesses.find_one({"owner_id": owner["_id"]}, {"name": 1}) or {}
+    doc = bpm.document(bp, owner, b)
+    data, _ = await asyncio.to_thread(blueprint_pdf.render, doc)
+    name = doc["filename"].replace('"', "")
+    return Response(data, media_type="application/pdf",
+                    headers={"Content-Disposition": f'{"inline" if inline else "attachment"}; filename="{name}"', "Cache-Control": "no-store"})
 
 
 # ───────────────────────── activity and the X-Ray ─────────────────────────

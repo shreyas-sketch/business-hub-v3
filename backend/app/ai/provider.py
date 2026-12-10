@@ -270,3 +270,68 @@ def explain(error: str) -> str:
 
 def cost_inr(usage: Usage) -> float:
     return round(usage.input_tokens / 1e6 * settings.ai_cost_in_per_m + usage.output_tokens / 1e6 * settings.ai_cost_out_per_m, 4)
+
+
+# ───────────────────────── one Claude call with a JSON schema (the Business Blueprint) ─────────────────────────
+async def complete_claude(system: str, messages: list[dict], mock, schema: dict, model: str, effort: str = "",
+                          max_tokens: int = 4000) -> tuple[dict, "ClaudeUsage"]:
+    """Always Claude (the Anthropic keys), whatever AI_PROVIDER says; `mock` when AI_PROVIDER=mock.
+    The system prompt is the same for every call, so it is cached; the answer is held to `schema` (structured outputs).
+    No temperature: current Claude models refuse a non-default one, and the answers vary between owners anyway."""
+    if settings.ai_provider == "mock":
+        return mock(), ClaudeUsage(model="mock")
+    keys = _keys("anthropic")
+    if not keys:
+        raise Down("No ANTHROPIC_API_KEY is set, so the blueprint can't be written by Claude")
+    body = {"model": model, "max_tokens": max_tokens + THINKING_HEADROOM,
+            "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+            "messages": messages,
+            "output_config": {"format": {"type": "json_schema", "schema": schema}, **({"effort": effort} if effort else {})},
+            # a request a safety check declines is run again on the model Anthropic picks, in the same call
+            "fallbacks": "default"}
+    headers = {"anthropic-version": "2023-06-01", "content-type": "application/json", "anthropic-beta": "server-side-fallback-2026-07-01"}
+    last: AIError | None = None
+    for attempt in range((settings.ai_retries + 1) * len(keys)):
+        key = keys[attempt % len(keys)]
+        try:
+            async with httpx.AsyncClient(timeout=120) as client:
+                r = await client.post("https://api.anthropic.com/v1/messages", headers={**headers, "x-api-key": key}, json=body)
+        except httpx.HTTPError as e:
+            last = Down("The AI engine could not be reached")
+            last.__cause__ = e
+            await asyncio.sleep(min(2 ** attempt, 8))
+            continue
+        if r.status_code in BUSY_STATUS:
+            last = Busy(f"anthropic {r.status_code}", _retry_after(r))
+            await asyncio.sleep(last.wait if last.wait is not None else min(2 ** attempt, 8) + random.random())
+            continue
+        if r.status_code == 400 and "fallback" in r.text.lower() and "fallbacks" in body:
+            # an account or model without server-side fallbacks: the same call without them
+            body.pop("fallbacks")
+            headers.pop("anthropic-beta", None)
+            continue
+        if r.status_code != 200:
+            raise _failed("anthropic", r)
+        d = r.json()
+        if d.get("stop_reason") == "max_tokens":
+            raise AIError("anthropic: the answer was cut off (max_tokens)")
+        if d.get("stop_reason") == "refusal":
+            raise AIError("anthropic: the request was declined")
+        text = "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text")
+        u = d.get("usage", {})
+        return _json(text), ClaudeUsage(u.get("input_tokens", 0), u.get("output_tokens", 0), d.get("model", model),
+                                        u.get("cache_read_input_tokens", 0) or 0, u.get("cache_creation_input_tokens", 0) or 0)
+    raise last or AIError("anthropic: no answer")
+
+
+@dataclass
+class ClaudeUsage:
+    input_tokens: int = 0
+    output_tokens: int = 0
+    model: str = "mock"
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+
+    def add(self, other: "ClaudeUsage") -> "ClaudeUsage":
+        return ClaudeUsage(self.input_tokens + other.input_tokens, self.output_tokens + other.output_tokens, other.model,
+                           self.cache_read_tokens + other.cache_read_tokens, self.cache_write_tokens + other.cache_write_tokens)

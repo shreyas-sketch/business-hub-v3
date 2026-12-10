@@ -222,3 +222,45 @@ For the coach's calls after the event. Not deployed; checked with the test AI wr
   again when the kind changes (they pay, or the team switches their signup access off).
 - Logins are now recorded (`events` type `login`) so the activity shows them; earlier logins weren't recorded.
 - Code: `app/xray.py`, `app/ai/xray_tasks.py`, routes in `routers/coach.py`, `pages/Coach.jsx`; tests `tests/test_v25_xray.py` (12).
+
+## 10. Addendum (10 December 2026): the Business Blueprint
+
+Built to "OwnerDesk Business Blueprint: feature spec" (10 Dec 2026) and its sample PDF (packaging manufacturer). Not
+deployed; the Claude call is checked with a stand-in only, never against the live API.
+
+- **When an owner sends the 13-question sign-up form**, a 9-page A4 blueprint is written in the background, so the draft is
+  waiting on the coach's client page (**Business Blueprint · before the event**). If the server restarted meanwhile, opening
+  the page writes it. Answering the form again makes a new version of the same blueprint, not a second one.
+- **Claude writes only the short personal parts** (cover title and subtitle, summary, three findings, "What it means" for
+  each engine, the three slots, the three "How" lines): one call per owner, `BLUEPRINT_MODEL` (default `claude-sonnet-5-5`),
+  always Claude (`ANTHROPIC_API_KEY`) whatever `AI_PROVIDER` says, with a JSON schema (structured outputs) and the system
+  prompt cached. Its system prompt is the spec's, as is, plus the spec's worked example (Appendix A).
+  - No temperature 0.5: current Claude models refuse a non-default temperature. Answers still differ between owners.
+  - Server-side refusal fallback is switched on (`fallbacks: "default"`); if the account doesn't accept it, the call is made
+    again without it.
+- **Code works out the rest** (spec section 5): each engine's status, the priority order (the two picked in question 13,
+  then missing, partly there, working), the solo and B2C wording, and all library text. The Immediate and Next items come
+  only from `app/blueprint_library.json` (version `2026-12-10`), the spec's content library word for word. When the event
+  day changes, change that file and bump its `version`.
+- **Every answer is checked** (spec section 9): shape, lengths (10% slack on words), banned words (and their plurals) and
+  "!", no number that isn't in the answers, cover rules. A failure gets one retry naming the failures; a field that still
+  fails gets the standard text, for that field only, and the coach sees "standard text used" on it. With Claude off
+  (`AI_PROVIDER=mock`, or no key), every field is the standard text and the blueprint is still complete.
+- **The coach** edits any written part (library items, statuses and the order are locked), sets their name and phone (filled
+  from their coach profile), previews the real PDF, approves, downloads, opens a WhatsApp chat with the owner (attaching the
+  PDF is by hand) and marks it sent. Draft → approved → sent; changing an approved one sends it back to draft. "Write it
+  again" keeps the coach's edits unless they choose to throw them away. Edits are refused if they use a banned word.
+  Beside the editor, for the call only: the two priorities with the owner's own answers, "What we build on Saturday" (the
+  Immediate items in order), the talk track and the "keep these ready" reminder.
+- **The PDF** is drawn with reportlab and Inter to the spec's design (measurements, colours, markers), not with headless
+  Chromium: the image has no browser. If any text runs past a page (more than 9 pages), the coach is told.
+- **Who sees it**: the owner's coaches, admins and super admins. Not the owner (the spec's "shown in the attendee's
+  OwnerDesk" is optional and not built).
+- Not built from the spec: a job queue table (background tasks with `BLUEPRINT_AT_ONCE`, default 8, at once per process
+  instead), sending from OwnerDesk itself (WhatsApp/email), the owner's own view.
+- Code: `app/blueprint.py`, `app/blueprint_pdf.py`, `app/blueprint_library.json`, `app/ai/blueprint_tasks.py`,
+  `complete_claude` in `app/ai/provider.py`, routes in `routers/coach.py`, `pages/Coach.jsx`; tests
+  `tests/test_v25_blueprint.py` (20: the five spec personas, the checks, retry and fallback, Claude off, 9 pages, the coach's
+  whole flow).
+- **Before going live**, make one real call: `cd backend && ANTHROPIC_API_KEY=... python3 ../qa/blueprint_live.py` (an
+  invented owner, no database; prints what Claude wrote, any failed checks, the tokens and the cost, and saves the PDF).
