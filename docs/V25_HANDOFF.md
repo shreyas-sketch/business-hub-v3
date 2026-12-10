@@ -195,5 +195,16 @@ For the coach's calls after the event. Not deployed; checked with the test AI wr
 - **The AI cost is the team's**, recorded in `xrays.cost_inr`, never the owner's AI runs. Limits: 60 new X-Rays and 10 zips
   an hour per coach; 6 written at the same time in a batch.
 - Coaches see only their own clients' X-Rays and activity; admins and super admins see everyone's; owners never.
+- **What they'd lose is worked out for each owner**, not taken from the plan list. The signup access ("New signups get" in
+  Admin → Onboarding) has no end date, so the X-Ray compares what the owner keeps once the event access ends with what a
+  paying member has. Three kinds of X-Ray:
+  - **Paid**: a progress check and the Membership features to use next.
+  - **Didn't pay, loses features**: exactly the features that close for them (an event trial only; or the 3-Day or starter
+    pages, which also close the free pages outside their set, such as Leads, until they pay).
+  - **Didn't pay, keeps the full hub**: nothing switches off. The AI is told never to say they'll lose anything; the brief is
+    about the features they haven't used yet and how the coach helps. While the full hub is the default for new signups,
+    most event signups who don't pay get this one.
+  The AI may only name features from the owner's own list; anything else it writes there is dropped. The kept brief is made
+  again when the kind changes (they pay, or the team switches their signup access off).
 - Logins are now recorded (`events` type `login`) so the activity shows them; earlier logins weren't recorded.
-- Code: `app/xray.py`, `app/ai/xray_tasks.py`, routes in `routers/coach.py`, `pages/Coach.jsx`; tests `tests/test_v25_xray.py` (8).
+- Code: `app/xray.py`, `app/ai/xray_tasks.py`, routes in `routers/coach.py`, `pages/Coach.jsx`; tests `tests/test_v25_xray.py` (12).

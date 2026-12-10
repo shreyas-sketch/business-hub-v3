@@ -3,8 +3,10 @@ The coach's view of a client after the event: what they did (activity) and the X
 
 activity(owner)   what the owner did in OwnerDesk, newest first, read from what the hub already records (events, AI runs, the
                   sign-up form, the event pack, templates used, logins); nothing new is asked of the owner
-facts(owner)      everything the X-Ray stands on: who they are, paid or not, sign-up answers, what they have, activity, and the
-                  Membership features (what a member has that a free account doesn't)
+facts(owner)      everything the X-Ray stands on: who they are, paid or not, sign-up answers, what they have, activity, the
+                  Membership features (what a member has that a free account doesn't), and the mode:
+                  paid · losing (hasn't paid; features close when the event access ends: exactly which ones) ·
+                  keeps (hasn't paid, but the signup access keeps every Membership feature open with no end date)
 make(owner, by)   the AI call brief (ai/xray_tasks.py), kept in `xrays` so the PDF and the batch zip reuse it; the coach can
                   make a new one. If the AI fails, the rules version is used, so there is always a PDF.
 pdf(f, brief)     the A4 PDF
@@ -112,14 +114,41 @@ async def activity(owner: dict, limit: int = 200) -> list[dict]:
     return [{"at": t.isoformat(), "when": t.strftime("%d %b %Y, %I:%M %p"), "what": w, "kind": k} for t, w, k in items[:limit]]
 
 
-def membership_features() -> list[dict]:
-    """The menu features a Membership member has and a free account doesn't (the admin's live settings)."""
-    member, free = {"phone": "", "sub": {"status": "active"}}, {"phone": ""}
+MEMBER = {"phone": "", "sub": {"status": "active"}}
+
+
+def _menu_features(keep) -> list[dict]:
     out = []
     for k, m in sorted(plans.META.items(), key=lambda kv: kv[1].get("order", 0)):
-        if m.get("show", True) and m.get("path") and plans.has(member, k) and not plans.has(free, k):
+        if m.get("show", True) and m.get("path") and plans.has(MEMBER, k) and keep(k):
             out.append({"key": k, "label": m["label"], "what": m["what"], "engine": m.get("engine", "more")})
     return out
+
+
+def membership_features() -> list[dict]:
+    """The menu features a Membership member has and a free account doesn't (the admin's live settings)."""
+    free = {"phone": ""}
+    return _menu_features(lambda k: not plans.has(free, k))
+
+
+def after_event(owner: dict) -> dict:
+    """The owner as they'll be once every trial (the event's included) has ended: what they keep without paying.
+    The signup access (the full hub, the 3-Day pages or the L0 starter) has no end date, so it stays."""
+    return {**owner, "trial": None, "phone": ""}
+
+
+def losing(owner: dict) -> list[dict]:
+    """The Membership features this owner won't have once the event's access ends, unless they pay."""
+    later = after_event(owner)
+    return _menu_features(lambda k: not plans.has(later, k))
+
+
+def mode_of(owner: dict) -> str:
+    """paid: a paying member · losing: hasn't paid and features close when the event access ends ·
+    keeps: hasn't paid, but their signup access keeps every Membership feature open with no end date."""
+    if plans.is_paid(owner):
+        return "paid"
+    return "losing" if losing(owner) else "keeps"
 
 
 def access_line(owner: dict) -> str:
@@ -131,9 +160,15 @@ def access_line(owner: dict) -> str:
         if plans.open_ended(until):
             return "Event access, open until the team closes it"
         ended = (until if until.tzinfo else until.replace(tzinfo=timezone.utc)) <= now()
-        return f"Event access {'ended' if ended else 'open until'} {_when(until)}"
-    if plans.welcome_active(owner):
-        return "Free signup access"
+        line = f"Event access {'ended' if ended else 'open until'} {_when(until)}"
+        w = owner.get("welcome") or {}
+        if w.get("on"):
+            line += "; then " + {"threeday": "the 3-Day pages only", "starter": "the starter pages only"}.get(w.get("only"), "the full hub, no end date")
+        return line
+    w = owner.get("welcome") or {}
+    if w.get("on"):
+        return {"threeday": "Signup access: the 3-Day pages only, no end date", "starter": "Signup access: the starter pages only, no end date"}.get(
+            w.get("only"), "Signup access: the full hub, no end date")
     return "Free"
 
 
@@ -147,12 +182,14 @@ async def facts(owner: dict) -> dict:
         {"label": "Compliance dates in their calendar", "value": await db().compliance_items.count_documents({"owner_id": owner["_id"]})},
         {"label": "Industry templates used", "value": s["templates_used"]},
     ]
+    mode = mode_of(owner)
     return {"who": {"id": owner["_id"], "name": s["name"], "phone": s["phone"], "business": s["business"], "city": s["city"],
-                    "what_you_do": s["what_you_do"], "plan": s["plan"], "cohort": s["cohort"], "paid": plans.is_paid(owner),
+                    "what_you_do": s["what_you_do"], "plan": s["plan"], "cohort": s["cohort"], "paid": mode == "paid",
                     "access": access_line(owner), "joined": _when(owner.get("created_at")), "last_seen": _when(owner.get("last_seen_at")),
                     "coaches": coaches},
-            "answers": sf.rows(form["answers"]) if form else [], "answered_at": _when(form.get("at")) if form else "",
-            "built": built, "activity": await activity(owner, 60), "membership": membership_features()}
+            "mode": mode, "answers": sf.rows(form["answers"]) if form else [], "answered_at": _when(form.get("at")) if form else "",
+            "built": built, "activity": await activity(owner, 60), "membership": membership_features(),
+            "losing": losing(owner) if mode == "losing" else []}
 
 
 async def _coaches(owner: dict) -> list[dict]:
@@ -174,16 +211,17 @@ async def make(owner: dict, by: dict) -> dict:
     if not live():
         source = "rules"   # the test writer (AI_PROVIDER=mock) returns the rules version
     doc = {"_id": owner["_id"], "brief": brief, "source": source, "at": now(), "by": by["_id"],
-           "by_name": by.get("name") or by.get("phone", ""), "paid": f["who"]["paid"], "cost_inr": cost_inr(usage)}
+           "by_name": by.get("name") or by.get("phone", ""), "paid": f["who"]["paid"], "mode": f["mode"], "cost_inr": cost_inr(usage)}
     await db().xrays.replace_one({"_id": owner["_id"]}, doc, upsert=True)
     return {**doc, "facts": f}
 
 
 async def latest(owner: dict, by: dict, fresh: bool = False) -> dict:
-    """The kept brief if it is recent and the owner hasn't paid (or stopped paying) since; else a new one."""
+    """The kept brief if it is recent and what the owner would lose hasn't changed since (they paid, stopped paying, or their
+    access changed); else a new one."""
     doc = None if fresh else await db().xrays.find_one({"_id": owner["_id"]})
     at = _ist(doc.get("at")) if doc else None
-    if doc and at and at > now() - KEEP and doc.get("paid") == plans.is_paid(owner):
+    if doc and at and at > now() - KEEP and doc.get("mode") == mode_of(owner):
         return {**doc, "facts": await facts(owner)}
     return await make(owner, by)
 
@@ -199,7 +237,7 @@ async def many(owners: list[dict], by: dict) -> list[dict]:
 
 def view(doc: dict) -> dict:
     return {"brief": doc["brief"], "source": doc["source"], "at": _ist(doc["at"]).isoformat(), "by": doc.get("by_name", ""),
-            "paid": doc["facts"]["who"]["paid"], "access": doc["facts"]["who"]["access"]}
+            "paid": doc["facts"]["who"]["paid"], "mode": doc["facts"]["mode"], "access": doc["facts"]["who"]["access"]}
 
 
 def filename(f: dict) -> str:
@@ -209,6 +247,10 @@ def filename(f: dict) -> str:
 
 
 # ───────────────────────── the PDF ─────────────────────────
+TAG = {"paid": "PAID — progress check", "losing": "NOT PAID — call to help them decide",
+       "keeps": "NOT PAID — nothing switches off for them"}
+MISS_HEADING = {"paid": "Membership features to use next", "losing": "What they'd lose without Membership",
+                "keeps": "Features they have and haven't used yet"}
 def pdf(f: dict, doc: dict) -> bytes:
     from xml.sax.saxutils import escape
 
@@ -224,7 +266,7 @@ def pdf(f: dict, doc: dict) -> bytes:
     pdoc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
                              title=title, author="OwnerDesk")
     ink, muted, line = HexColor("#1d1d1b"), HexColor("#6b6b66"), HexColor("#dedcd4")
-    accent = HexColor("#2f6f4f") if who["paid"] else HexColor("#b4532a")
+    accent = {"paid": HexColor("#2f6f4f"), "losing": HexColor("#b4532a"), "keeps": HexColor("#8a6d1d")}[f["mode"]]
     h1 = ParagraphStyle("h1", fontName="Helvetica-Bold", fontSize=18, leading=22, textColor=ink, spaceAfter=3)
     sub = ParagraphStyle("sub", fontName="Helvetica", fontSize=9.5, leading=13, textColor=muted)
     tag = ParagraphStyle("tag", fontName="Helvetica-Bold", fontSize=10, leading=13, textColor=accent, spaceBefore=6)
@@ -250,13 +292,13 @@ def pdf(f: dict, doc: dict) -> bytes:
     story = [p(title, h1), p(contact, sub),
              p(" · ".join(x for x in (f"Plan: {who['plan']}", f"Batch: {who['cohort']}" if who["cohort"] else "",
                                        f"Coach: {', '.join(who['coaches'])}" if who["coaches"] else "") if x), sub),
-             p(("PAID — progress check" if who["paid"] else "NOT PAID — call to help them decide") + f" · {who['access']}", tag),
+             p(TAG[f["mode"]] + f" · {who['access']}", tag),
              p(b["headline"], lead)]
 
     story += [p("Where they're stuck", h2), *bullets(b["stuck"])]
     story += [p("What they built and did", h2), *bullets(b["built"])]
     if b["miss"]:
-        story.append(p("What they'd miss without Membership" if not who["paid"] else "Membership features to use next", h2))
+        story.append(p(MISS_HEADING[f["mode"]], h2))
         story.append(table([[p(m["feature"], bold), p(m["why"])] for m in b["miss"]], [52 * mm, 122 * mm]))
     story += [p("On the call", h2)]
     story += [Paragraph(f"{i}. " + escape(t), body) for i, t in enumerate(b["talking_points"], 1)]

@@ -74,7 +74,7 @@ async def test_the_coach_sees_what_the_client_did(client):
 async def test_the_x_ray_for_an_owner_who_didnt_pay(client):
     _, coach, _, (unpaid, _, stranger) = await _setup()
     x = (await coach.get(f"/api/coach/clients/{unpaid}/xray")).json()
-    assert x["paid"] is False and x["source"] == "rules" and "Event access ended" in x["access"]
+    assert x["paid"] is False and x["mode"] == "losing" and x["source"] == "rules" and "Event access ended" in x["access"]
     b = x["brief"]
     assert "hasn't paid" in b["headline"] and b["miss"] and b["talking_points"] and b["question"]
     # tied to their own answers
@@ -83,7 +83,7 @@ async def test_the_x_ray_for_an_owner_who_didnt_pay(client):
     assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
     assert 'filename="X-Ray-Invented-Boxes-0002.pdf"' in r.headers["content-disposition"]
     text = _text(r.content)
-    for line in ("X-Ray — Invented Boxes", "NOT PAID", "What they'd miss without Membership", "On the call",
+    for line in ("X-Ray — Invented Boxes", "NOT PAID — call to help them decide", "What they'd lose without Membership", "On the call",
                  "Their sign-up answers", "Next day or later", "Activity (most recent first)", "Logged in"):
         assert line in text, line
     # kept: the PDF and the view reuse it; a new one can be asked for
@@ -130,9 +130,11 @@ async def test_another_coach_and_owners_cant_get_x_rays(client):
 
 
 def test_the_ai_answer_is_kept_to_the_pdfs_shape_and_gaps_are_filled_from_rules():
-    f = {"who": {"business": "Invented Boxes", "name": "Ravi", "paid": False}, "answers": [("s", "8. When a new enquiry comes", "Next day or later")],
+    follow = {"label": "Follow-ups", "what": "Day 1, 3 and 7 follow-ups", "key": "f", "engine": "conversion"}
+    f = {"who": {"business": "Invented Boxes", "name": "Ravi", "paid": False}, "mode": "losing",
+         "answers": [("s", "8. When a new enquiry comes", "Next day or later")],
          "built": [{"label": "Website", "value": "Draft, not published"}], "activity": [],
-         "membership": [{"label": "Follow-ups", "what": "Day 1, 3 and 7 follow-ups", "key": "f", "engine": "conversion"}]}
+         "membership": [follow], "losing": [follow]}
     out = xray_tasks.clean({"headline": "  Ravi   came  ", "miss": [{"feature": "Follow-ups", "why": "x"}, {"why": "no name"}, "junk"],
                             "stuck": "not a list"}, f)
     assert out["headline"] == "Ravi came"
@@ -147,3 +149,64 @@ def test_membership_features_are_what_a_member_has_and_a_free_account_doesnt():
     keys = {m["key"] for m in feats}
     assert feats and "home" not in keys and "plans_billing" not in keys
     assert all(m["label"] and m["what"] for m in feats)
+
+
+async def _full_hub_owner(phone: str, **welcome):
+    """An event signup who didn't pay, whose signup access has no end date (the full hub, or only the 3-Day pages)."""
+    admin, coach, _, ids = await _setup()
+    c = await new_owner(phone, name="Asha Invented")
+    uid = await _uid(c)
+    await db().users.update_one({"_id": uid}, {"$set": {"cohort": "EVT-DEC", "welcome": {"on": True, "at": now(), **welcome},
+                                                        "trial": {"plan": "lite", "until": now() - timedelta(days=1), "reason": "event", "cohort": "EVT-DEC"}}})
+    await db().businesses.update_one({"owner_id": uid}, {"$set": {"owner_id": uid, "name": "Invented Sweets", "city": "Pune"}}, upsert=True)
+    return admin, coach, uid
+
+
+async def test_a_full_hub_signup_who_didnt_pay_is_never_told_they_lose_anything(client):
+    _, coach, uid = await _full_hub_owner("9800800005")
+    owner = await db().users.find_one({"_id": uid})
+    assert xray.mode_of(owner) == "keeps" and xray.losing(owner) == []
+    x = (await coach.get(f"/api/coach/clients/{uid}/xray")).json()
+    assert x["mode"] == "keeps" and x["paid"] is False and "full hub, no end date" in x["access"]
+    assert "nothing switches off" in x["brief"]["headline"]
+    text = _text((await coach.get(f"/api/coach/clients/{uid}/xray.pdf")).content)
+    assert "NOT PAID — nothing switches off for them" in text and "Features they have and haven't used yet" in text
+    assert "they'd lose" not in text.lower() and "miss without" not in text.lower()
+    # the AI is told nothing switches off, and only gets features to use next
+    prompt = xray_tasks.prompt(await xray.facts(owner))
+    assert "NEVER say or suggest they will lose" in prompt and "SWITCH OFF FOR THEM" not in prompt
+
+
+async def test_a_3_day_signup_loses_only_what_the_3_day_pages_dont_keep(client):
+    from app import plans
+    _, coach, uid = await _full_hub_owner("9800800006", only="threeday")
+    owner = await db().users.find_one({"_id": uid})
+    lose = {m["key"] for m in xray.losing(owner)}
+    assert xray.mode_of(owner) == "losing" and lose
+    assert all(plans.has(xray.MEMBER, k) for k in lose)                  # only what a paying member has
+    assert not any(plans.META[k].get("threeday") for k in lose)          # the 3-Day pages stay open for them
+    # the 3-Day limit closes every page outside its set until they pay, the free ones too (Leads, for one)
+    assert "leads" in lose and not plans.META["leads"].get("threeday")
+    x = (await coach.get(f"/api/coach/clients/{uid}/xray")).json()
+    assert x["mode"] == "losing" and "3-Day pages only" in x["access"]
+    labels = {m["label"] for m in xray.losing(owner)}
+    assert x["brief"]["miss"] and all(m["feature"] in labels for m in x["brief"]["miss"])
+
+
+async def test_the_x_ray_is_made_again_when_their_access_changes(client):
+    _, coach, uid = await _full_hub_owner("9800800007")
+    assert (await coach.get(f"/api/coach/clients/{uid}/xray")).json()["mode"] == "keeps"
+    await db().users.update_one({"_id": uid}, {"$set": {"welcome.on": False}})     # the team switched the full hub off for them
+    assert (await coach.get(f"/api/coach/clients/{uid}/xray")).json()["mode"] == "losing"
+
+
+def test_the_ai_can_only_name_features_on_the_list():
+    a = {"label": "Follow-ups", "what": "Day 1, 3 and 7 follow-ups", "key": "a", "engine": "conversion"}
+    b = {"label": "Content calendar", "what": "A month of posts", "key": "b", "engine": "brand"}
+    f = {"who": {"business": "Invented Boxes", "name": "Ravi", "paid": False}, "mode": "losing", "answers": [], "built": [], "activity": [],
+         "membership": [a, b], "losing": [a]}
+    out = xray_tasks.clean({"miss": [{"feature": "content calendar", "why": "kept, so not lost"}, {"feature": "follow-ups", "why": "y"},
+                                     {"feature": "Follow-ups", "why": "twice"}, {"feature": "Invented feature", "why": "z"}]}, f)
+    assert out["miss"] == [{"feature": "Follow-ups", "why": "y"}]
+    # nothing usable: the rules version, from the same list
+    assert xray_tasks.clean({"miss": [{"feature": "Content calendar"}]}, f)["miss"] == [{"feature": "Follow-ups", "why": a["what"]}]

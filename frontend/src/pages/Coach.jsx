@@ -150,6 +150,12 @@ function SignupAnswers({ id }) {
   );
 }
 
+const XRAY_MODE = {
+  paid: { pill: <Pill kind="on">Paid</Pill>, miss: "Membership features to use next" },
+  losing: { pill: <Pill kind="warn">Didn't pay</Pill>, miss: "What they'd lose without Membership" },
+  keeps: { pill: <Pill kind="warn">Didn't pay · keeps the full hub</Pill>, miss: "Features they have and haven't used yet" },
+};
+
 /** The X-Ray: the AI's brief for the coach's call after the event, and its PDF. */
 function XRay({ id }) {
   const { toast } = useHub();
@@ -164,11 +170,11 @@ function XRay({ id }) {
         <span className="label">X-Ray · the brief for your call</span>
         <a className="btn sm primary" href={`/api/coach/clients/${id}/xray.pdf`} download>Download the X-Ray (PDF)</a>
       </div>
-      <p className="small muted">After the event: what they answered, built and did, where they're stuck, {x?.paid ? "and what to do next" : "what they'd miss without Membership"}, and what to say on the call. Written by AI from their facts; kept for a day.</p>
+      <p className="small muted">After the event: what they answered, built and did, where they're stuck, what they'd lose without Membership (or, when nothing switches off for them, what to use next), and what to say on the call. Written by AI from their facts; kept for a day.</p>
       {!x ? <Busy className="btn sm" run={load}>Show the X-Ray here</Busy> : (
         <>
           <div className="row" style={{ gap: 8, alignItems: "center" }}>
-            {x.paid ? <Pill kind="on">Paid</Pill> : <Pill kind="warn">Didn't pay</Pill>}
+            {(XRAY_MODE[x.mode] || XRAY_MODE.losing).pill}
             <span className="small muted">{x.access} · made {ago(x.at)}{x.by ? ` for ${x.by}` : ""}{x.source === "rules" ? " · written by rules (the AI wasn't available)" : ""}</span>
             <button className="btn sm ghost" onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"}</button>
             <Busy className="btn sm ghost" run={async () => { setX(await api(`/coach/clients/${id}/xray`, { method: "POST" })); setOpen(true); toast("New X-Ray written"); }}>Write it again</Busy>
@@ -181,7 +187,7 @@ function XRay({ id }) {
                 <div><span className="label">What they built and did</span><ul className="tp-list small">{b.built.map((t, i) => <li key={i}>{t}</li>)}</ul></div>
               </div>
               {b.miss.length > 0 && (<>
-                <span className="label">{x.paid ? "Membership features to use next" : "What they'd miss without Membership"}</span>
+                <span className="label">{(XRAY_MODE[x.mode] || XRAY_MODE.losing).miss}</span>
                 <table className="t cards"><tbody>{b.miss.map((m, i) => <tr key={i}><td><b>{m.feature}</b></td><td data-l="Why" className="small">{m.why}</td></tr>)}</tbody></table>
               </>)}
               <span className="label">On the call</span>
