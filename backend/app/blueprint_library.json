@@ -1,0 +1,121 @@
+{
+  "version": "2026-12-10",
+  "status_labels": {"missing": "Missing", "partial": "Partly there", "working": "Working"},
+  "canonical_order": ["lead", "operations", "sales", "brand", "conversion", "data"],
+  "engines": {
+    "lead": {
+      "name": "Lead",
+      "covers": "Bringing in new customers",
+      "question": "Does your website bring you enquiries?",
+      "answers": {"missing": "No website", "partial": "Have one, but no enquiries", "working": "Yes, every month"},
+      "immediate": ["A live website built to bring enquiries, with its own QR code for your {qr_places}."],
+      "next": ["The website on your own domain, bringing in real enquiries every week.",
+               "A list of {target_buyers} near you to approach, with a first message ready for each."],
+      "fallback_means": {
+        "missing": "Without a website, new customers can only find you through people who already know you. Nothing is working for you when someone searches.",
+        "partial": "Your website exists but does not bring in enquiries, so new business still depends on who refers you.",
+        "working": "Your website already brings enquiries. The next gain is more of them, and a faster path from enquiry to order."
+      }
+    },
+    "operations": {
+      "name": "Operations",
+      "covers": "Daily work running without you",
+      "question": "If you are away for a week, what happens to the work?",
+      "answers": {"missing": "It stops", "partial": "It slows down", "working": "It runs normally"},
+      "immediate": {
+        "team": ["Your first SOP, ready for your staff: written from a one-minute voice note on the task your team asks you about most, such as {sop_example}."],
+        "solo": ["Your first SOP: written from a one-minute voice note on a task you repeat again and again, such as {sop_example}, so it can be handed over."]
+      },
+      "next": ["The full set of SOPs for your business, with your team adding their own tasks.",
+               "One training session for your staff, so the steps are used and not filed."],
+      "fallback_means": {
+        "missing": "When you step away, the work stops. The know-how lives in your head, so the work waits for your answers.",
+        "partial": "When you step away, the work slows down. Some of the know-how is with the team, but the important decisions still wait for you.",
+        "working": "The work runs when you are away. The next gain is writing it down, so it stays that way as the business grows."
+      }
+    },
+    "sales": {
+      "name": "Sales",
+      "covers": "Follow-ups and payments",
+      "question": "How do you keep track of follow-ups?",
+      "answers": {"missing": "From memory", "partial": "Diary, WhatsApp or Excel", "working": "A CRM or software"},
+      "immediate": {
+        "b2b": ["Your pending enquiries and unpaid invoices in one pipeline, each with a date and a reminder."],
+        "b2c": ["Your pending enquiries and pending payments in one pipeline, each with a date and a reminder."]
+      },
+      "next": ["Every enquiry and every payment in the pipeline, with follow-ups and payment reminders running on their own.",
+               "Your sales calls scored, with three fixes quoting the exact lines."],
+      "fallback_means": {
+        "missing": "Follow-ups live in your memory, so some enquiries and payments slip through when the day gets busy.",
+        "partial": "Follow-ups are written down, but in different places. Someone still has to remember to check them, and that someone is often you.",
+        "working": "You already track follow-ups in software. The next gain is reminders and payment follow-ups that run on their own."
+      }
+    },
+    "brand": {
+      "name": "Brand",
+      "covers": "Being seen by customers",
+      "question": "How often does your business post on social media?",
+      "answers": {"missing": "Never or rarely", "partial": "Sometimes", "working": "Every week"},
+      "immediate": ["A Brand Kit: your colours, tone and one core message for the business.",
+                    "30 social posts in that look and message, ready to go out."],
+      "next": ["Posts scheduled on your social accounts a month at a time, going out every week on their own."],
+      "fallback_means": {
+        "missing": "When someone looks you up, there is little to show what you do or why they should trust you. Referrals carry the whole load.",
+        "partial": "You post sometimes, so you show up now and then. People who look for you do not see a steady picture of your business.",
+        "working": "You post every week. The next gain is one consistent look and message, prepared in advance instead of week by week."
+      }
+    },
+    "conversion": {
+      "name": "Conversion",
+      "covers": "Turning enquiries into orders",
+      "question": "When a new enquiry comes, how soon does it get a reply?",
+      "answers": {"missing": "Next day or later", "partial": "Same day", "working": "Within minutes"},
+      "immediate": ["One real enquiry answered and quoted from one screen."],
+      "next": ["An automatic reply on your own WhatsApp number for every new enquiry, and quotations drafted automatically.",
+               "A short brief on every new enquiry: what the customer probably wants, and three questions for the first call."],
+      "fallback_means": {
+        "missing": "Enquiries wait a day or more for a reply, and many customers buy from whoever answers first.",
+        "partial": "A same-day reply is a good start. But customers often go with whoever replies first, with a clear quotation.",
+        "working": "You reply within minutes. The next gain is a clear quotation going out just as fast."
+      }
+    },
+    "data": {
+      "name": "Data",
+      "covers": "Knowing your numbers",
+      "question": "How do you find out this month's sales and money owed?",
+      "answers": {"missing": "I ask someone", "partial": "I check Tally or Excel myself", "working": "I see it on one dashboard"},
+      "immediate": ["Your whole business on one dashboard: enquiries and where they came from, open deals, follow-ups due, money owed, SOPs and posts."],
+      "next": ["Your real numbers flowing in every day, with Tally connected, so new leads, follow-ups due and money owed are live every morning.",
+               "An AI team page showing what each AI helper did today and this month."],
+      "fallback_means": {
+        "missing": "To know your sales and money owed, you have to ask someone. The numbers reach you late, if at all.",
+        "partial": "The numbers exist, but you have to sit down and dig for them. Money owed is not in front of you every morning.",
+        "working": "You already see your numbers on one dashboard. The next gain is every engine feeding into it automatically."
+      }
+    }
+  },
+  "growth": {
+    "immediate": "Your growth number, worked out on your own figures.",
+    "next": "The three numbers tracked every month.",
+    "fallback_how": {
+      "more_customers": "A website that brings enquiries, and every enquiry answered fast.",
+      "more_repeat_orders": "A business your customers see every week, and follow-ups that never stop.",
+      "bigger_orders": "Clear, professional quotations, sent the same day."
+    }
+  },
+  "keep_ready": {
+    "b2b": ["Five pending enquiries: customer, what they asked for, and the order value.",
+            "Three unpaid invoices: customer, amount, and how long each has been due."],
+    "b2c": ["Five pending enquiries: customer, what they asked for, and the order value.",
+            "Three pending payments: customer, amount, and how long each has been due."],
+    "common": ["Your three numbers: customers last year, orders per customer a year, and your average order."],
+    "team": ["The one task your team asks you about most. You will describe it in one minute, and it becomes your first SOP."],
+    "solo": ["The one task you repeat most often. You will describe it in one minute, and it becomes your first SOP."],
+    "end": ["Your logo and colours, if you have them.", "A laptop, with OwnerDesk logged in."]
+  },
+  "slot_fallbacks": {
+    "qr_places": "visiting cards, invoices and office",
+    "sop_example": "a task that comes up every day",
+    "target_buyers": "businesses"
+  }
+}

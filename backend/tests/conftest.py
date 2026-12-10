@@ -68,6 +68,8 @@ async def client():
 @pytest.fixture(autouse=True)
 async def clean():
     yield
+    from app import blueprint
+    await blueprint.drain()   # blueprints being written in the background finish before the database is emptied
     from app import plans
     from app.db import connect
     d = connect()
