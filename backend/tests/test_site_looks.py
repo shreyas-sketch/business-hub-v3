@@ -218,3 +218,24 @@ async def test_a_new_industry_brings_new_pictures(client, monkeypatch):
     import asyncio
     await asyncio.sleep(0)
     assert started == [other]
+
+
+def test_an_accountant_gets_the_professional_page_even_when_they_mention_ai_or_software():
+    """An accountant who uses AI was getting the IT or generic page; accounting words now win over software, digital and training."""
+    from app.ai.tasks import guess_niche
+    for industry in ("Chartered accountant", "AI-powered accounting and bookkeeping", "Accounting firm using AI software",
+                     "Digital bookkeeping and GST filing", "Tax consultant, ITR and GST returns", "Audit and taxation services",
+                     "GST training for small businesses by a CA firm"):
+        assert guess_niche({"industry": industry}) == "professional_services", industry
+        assert site_looks.niche_for({}, {"industry": industry}) == "professional_services", industry
+    assert guess_niche({"industry": "Taxi and tour operator"}) == "travel"      # "tax" only as a word
+    assert guess_niche({"industry": "AI software for hospitals"}) == "clinic"   # unchanged: clinic words come first
+    assert guess_niche({"industry": "Unisex salon and makeup studio"}) == "salon_beauty"
+
+
+async def test_the_suggested_industry_for_an_ai_accountant_is_finance(client):
+    from app import templates_engine as te
+    from app.db import db
+    await db().businesses.insert_one({"_id": "inv-acc", "owner_id": "inv-acc-owner", "industry": "AI accounting software and bookkeeping"})
+    assert await te.suggest("inv-acc-owner") == "finance"
+

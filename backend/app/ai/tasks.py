@@ -102,7 +102,12 @@ def _niche_list() -> str:
 NICHE_WORDS = (("dental", ("dental", "dentist", "orthodont", "teeth")), ("clinic", ("clinic", "doctor", "hospital", "physio", "diagnostic", "skin", "eye care")),
                # before food and events: a gaming cafe or an esports night is gaming
                ("gaming", ("gaming", "game", "esports", "e sports", "arcade", "playstation", "ps5", "xbox", "lan party", "vr arena")),
-               ("wellness", ("wellness", "ayurved", "therapy", " spa ")),   # " spa ": a whole word, not "spare parts" ("salon_beauty", ("salon", "beauty", "makeup", "parlour")),
+               # accountants and tax firms before software, agencies and classes: "AI accounting", "digital bookkeeping" and
+               # "GST training" are still an accountant's practice
+               ("professional_services", ("chartered", "accountant", "accounting", "bookkeep", "book keeping", "audit", "taxation",
+                                          "income tax", " tax ", " gst ", " itr ", " ca firm", "payroll", "company secretar")),
+               ("wellness", ("wellness", "ayurved", "therapy", " spa ")),   # " spa ": a whole word, not "spare parts"
+               ("salon_beauty", ("salon", "beauty", "makeup", "parlour")),
                ("bakery_sweets", ("bakery", "cake", "patisserie", "dessert", "sweets", "mithai", "farsan")), ("restaurant_cafe", ("restaurant", "cafe", "café", "cloud kitchen", "dhaba")),
                ("catering", ("catering", "caterer", "tiffin")), ("interiors", ("interior", "modular", "wardrobe", "furnish")),
                ("architecture", ("architect",)), ("real_estate", ("real estate", "property", "realty", "builder")),

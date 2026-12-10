@@ -73,8 +73,8 @@ export default function Templates() {
       {d.pick.industry && (
         <div className="stack">
           <div className="row between"><span className="label">The templates</span><span className="small muted">{d.used} used · {d.available} ready</span></div>
-          <p className="small muted">Open a page to preview its template and use it. Templates marked “Upgrade to use” are part of a higher plan.</p>
-          <FeatureStates features={d.features} />
+          <p className="small muted">Open a page to preview its template and use it. Templates marked “Needs …” are for features their plan doesn't have yet: put them in now and they're ready the day they upgrade.</p>
+          <FeatureStates features={d.features} onChanged={reload} />
         </div>
       )}
 

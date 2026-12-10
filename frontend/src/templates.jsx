@@ -148,7 +148,7 @@ export function TemplateCard({ feature, onChanged }) {
   return (
     <div className={`tp-card ${c.state === "used" ? "used" : ""}`}>
       <div className="tp-head">
-        <span className="kicker">Industry template{c.state === "used" ? " · used" : ""}</span>
+        <span className="kicker">Industry template{c.state === "used" ? " · used" : ""}{c.locked ? ` · ${c.tier_name || "upgrade"}` : ""}</span>
         <p className="small">{head}</p>
         <div className="row">
           <button className="btn sm" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Hide" : c.state === "used" ? "See it again" : "Preview"}</button>
@@ -158,6 +158,7 @@ export function TemplateCard({ feature, onChanged }) {
       {open && (
         <div className="tp-body">
           <p className="small muted">It fills only what's empty. Anything you've written stays as it is, and you can undo it.</p>
+          {c.locked && <p className="small tp-note">{c.locked_note}</p>}
           {NOTE[feature] && <p className="small tp-note">{NOTE[feature]}</p>}
           {c.blanks?.length > 0 && <p className="small">Blanks for you to fill: {c.blanks.length}. They're marked <mark className="tp-blank">[add …]</mark>.</p>}
           {Object.keys(shown(c) || {}).length > 0 && <div className="tp-preview"><Preview value={shown(c)} /></div>}
@@ -246,19 +247,29 @@ const STATE_WORDS = {
   off: ["Switched off", ""], none: ["No template", ""], no_profile: ["Fill the basics first", "warn"], no_industry: ["Pick the industry", "warn"], hidden: ["—", ""],
 };
 
-/** Every feature's template and where it is, for the owner's page and the coach's client page. */
-export function FeatureStates({ features, linkPages = true }) {
+/** Every feature's template and where it is, for the owner's page and the coach's client page. A feature their plan doesn't
+ *  have yet still takes its template (its page is locked, so it's put in from here), ready for the day they upgrade. */
+export function FeatureStates({ features, linkPages = true, onChanged }) {
+  const { toast } = useHub();
+  const load = async (f) => {
+    const r = await api(`/templates/${f.feature}/use`, { method: "POST", body: { choices: {} } });
+    toast(r.summary); onChanged?.();
+  };
   return (
     <table className="t cards">
       <thead><tr><th>Template</th><th>What it fills</th><th>Status</th>{linkPages && <th />}</tr></thead>
       <tbody>{features.map((f) => {
         const [w, k] = STATE_WORDS[f.state] || [f.state, ""];
+        const choose = ["win_back", "compliance"].includes(f.feature);
         return (
           <tr key={f.feature}>
             <td><b>{f.label}</b></td>
             <td data-l="What it fills" className="small muted">{f.what}</td>
-            <td data-l="Status"><Pill kind={k}>{w}</Pill>{f.used?.by && f.used.by !== "you" && <div className="small muted">by {f.used.by}</div>}</td>
-            {linkPages && <td>{["ready", "used"].includes(f.state) && <Link className="btn sm" to={f.path}>Open</Link>}</td>}
+            <td data-l="Status"><Pill kind={k}>{w}</Pill>{f.locked && <> <Pill kind="money">Needs {f.tier_name || "an upgrade"}</Pill></>}
+              {f.used?.by && f.used.by !== "you" && <div className="small muted">by {f.used.by}</div>}</td>
+            {linkPages && <td>{["ready", "used"].includes(f.state) && (!f.locked ? <Link className="btn sm" to={f.path}>Open</Link>
+              : f.state === "ready" && !choose ? <Busy className="btn sm" run={() => load(f)} onError={(e) => toast(e.message)}>Put it in</Busy>
+              : f.state === "ready" ? <span className="small muted">Left for the owner to choose</span> : null)}</td>}
           </tr>
         );
       })}</tbody>
