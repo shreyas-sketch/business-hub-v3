@@ -17,7 +17,7 @@ Admin (Admin → Live event):
   list, settings (open, AI on, caps, Membership-features-until), live numbers for the speaker, packs, try again
 """
 import re
-from datetime import datetime, time as dtime
+from datetime import date, datetime, time as dtime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -335,7 +335,7 @@ async def save_event(code: str, body: EventIn, user: dict = Depends(require_admi
     cfg = {"open": body.open, "ai": body.ai, "pack_cap": body.pack_cap, "ai_cap": min(body.ai_cap, body.pack_cap), "trial_until": until,
            "updated_at": now(), "updated_by": user["_id"]}
     old = c.get("event") or {}
-    for k in ("day", "runs", "images", "ended_at", "threeday_until"):   # settings saved by their own buttons stay as they are
+    for k in ("day", "runs", "images", "ended_at", "threeday_until", "window"):   # settings saved by their own buttons stay as they are
         if k in old:
             cfg[k] = old[k]
     if body.tokens is not None:
@@ -414,6 +414,93 @@ async def end_access(code: str, user: dict = Depends(require_admin)):
     await plans.load(force=True)
     await track("event_end_access", user["_id"], cohort=c["code"], ended=ended)
     return {"ended": ended, "code": c["code"], **_cfg_out(await ev.cohort(code))}
+
+
+# ───────────────────────── after a one-day event: the access window (app/event_window.py) ─────────────────────────
+def _window_out(c: dict) -> dict:
+    from .. import event_window as ew
+    w = ew.window_of(c)
+    run_at = w.get("run_at")
+    return {"on": bool(w.get("on")), "day": w.get("day"), "time": run_at.astimezone(IST).strftime("%H:%M") if isinstance(run_at, datetime) else None,
+            "finisher_days": w.get("finisher_days") or ew.FINISHER_DAYS, "state": w.get("state") or "off",
+            "applied_at": w.get("applied_at"), "final_at": w.get("final_at"), "counts": w.get("counts"), "final_counts": w.get("final_counts")}
+
+
+def _window_day(c: dict, raw: str | None) -> date:
+    from .. import event_window as ew
+    v = raw or ew.window_of(c).get("day") or c.get("workshop_date")
+    try:
+        return date.fromisoformat(str(v)[:10]) if v else now().astimezone(IST).date()
+    except ValueError:
+        raise HTTPException(400, "The event day should look like 2026-12-12.")
+
+
+@admin.get("/{code}/window")
+async def window(code: str, day: str | None = None):
+    """The saved window, and who would get what if it ran now (counted from what each attendee has done)."""
+    from .. import event_window as ew
+    c = await ev.cohort(code)
+    if not c:
+        raise HTTPException(404, "Cohort not found")
+    d = _window_day(c, day)
+    w = _window_out(c)
+    return {"code": c["code"], "window": {**w, "day": w["day"] or d.isoformat()},
+            "preview": await ew.preview(c["code"], d, w["finisher_days"]), "engines": ew.ENGINE_LABELS}
+
+
+class WindowIn(BaseModel):
+    on: bool
+    day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")          # the event day
+    time: str = Field(default="18:30", pattern=r"^\d{2}:\d{2}$")  # when it applies, India time, on the event day
+    finisher_days: int = Field(default=7, ge=1, le=60)
+
+
+@admin.put("/{code}/window")
+async def save_window(code: str, body: WindowIn, user: dict = Depends(require_admin)):
+    """Schedules the window: at `time` on the event day it applies by itself, then again at 23:45 for late finishers."""
+    c = await ev.cohort(code)
+    if not c:
+        raise HTTPException(404, "Cohort not found")
+    try:
+        d = date.fromisoformat(body.day)
+        hh, mm = (int(x) for x in body.time.split(":"))
+        run_at = datetime.combine(d, dtime(hh, mm), tzinfo=IST)
+    except ValueError:
+        raise HTTPException(400, "Check the day and the time.")
+    if body.on and datetime.combine(d, dtime(23, 59, 59), tzinfo=IST) < now():
+        raise HTTPException(400, "That event day has passed. Use Apply now instead.")
+    old = (c.get("event") or {}).get("window") or {}
+    keep = {k: old[k] for k in ("applied_at", "final_at", "counts", "final_counts") if k in old}
+    state = "scheduled" if body.on else "off"
+    await db().cohorts.update_one({"_id": c["_id"]}, {"$set": {"event.window": {
+        **keep, "on": body.on, "day": d.isoformat(), "run_at": run_at, "finisher_days": body.finisher_days, "state": state,
+        "set_by": user["_id"], "set_at": now()}}})
+    await track("event_window", user["_id"], cohort=c["code"], on=body.on, day=body.day, time=body.time)
+    return {"code": c["code"], "window": _window_out(await ev.cohort(code))}
+
+
+class ApplyIn(BaseModel):
+    day: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+@admin.post("/{code}/window/apply")
+async def apply_window(code: str, body: ApplyIn, user: dict = Depends(require_admin)):
+    """Applies the window now (or again). Finishers get the event day + 7; everyone else midnight on the event day."""
+    from .. import event_window as ew
+    c = await ev.cohort(code)
+    if not c:
+        raise HTTPException(404, "Cohort not found")
+    d = _window_day(c, body.day)
+    w = ew.window_of(c)
+    counts = await ew.apply(c["code"], d, user["_id"], w.get("finisher_days") or ew.FINISHER_DAYS)
+    final_at = datetime.combine(d, ew.FINAL_PASS, tzinfo=IST)
+    state = "applied" if now() < final_at else "done"     # before 23:45 on the event day, the evening pass still runs
+    await db().cohorts.update_one({"_id": c["_id"]}, {"$set": {"event.window.on": True, "event.window.day": d.isoformat(),
+                                                               "event.window.finisher_days": w.get("finisher_days") or ew.FINISHER_DAYS,
+                                                               "event.window.state": state, "event.window.applied_at": now(),
+                                                               "event.window.counts": counts, "event.window.applied_by": user["_id"]}})
+    await track("event_window_apply", user["_id"], cohort=c["code"], **counts)
+    return {"code": c["code"], "counts": counts, "window": _window_out(await ev.cohort(code))}
 
 
 @admin.get("/{code}/live")

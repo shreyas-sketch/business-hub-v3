@@ -82,6 +82,9 @@ def _ordered(admin_cfg: dict) -> list[Widget]:
 
 @router.get("")
 async def get_dashboard(ctx: Ctx = Depends(feature("smart_dashboard", "manager"))):
+    if not ctx.viewer and ctx.actor == ctx.ws:   # the owner opened it (the event's last step: app/event_window.py)
+        from ..event_window import mark_dashboard_seen
+        await mark_dashboard_seen(ctx.ws)
     admin_cfg = await admin_settings()
     layout = await db().dashboard_layouts.find_one({"_id": ctx.ws}) or {}
     hidden = set(layout.get("hidden") or [])
