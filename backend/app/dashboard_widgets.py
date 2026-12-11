@@ -41,6 +41,16 @@ def _since(t: date, days: int):
     return sales.ist_midnight(t - timedelta(days=days - 1))
 
 
+async def followups_due(ws: str, t: date) -> int:
+    """CRM follow-ups due today or overdue: contacts, and deals still open (the same ones as CRM → Follow-ups)."""
+    day = t.isoformat()
+    return (await db().contacts.count_documents({"ws": ws, "follow_up_on": {"$ne": None, "$lte": day}})
+            + await db().leads.count_documents({"owner_id": ws, "status": {"$in": ["new", "contacted"]}, "follow_up_on": {"$ne": None, "$lte": day}}))
+
+
+OWING_SHOWN = 3
+
+
 # ───────────────────────── computes ─────────────────────────
 async def today_tile(ws: str, owner: dict, t: date) -> dict:
     from . import plans
@@ -50,6 +60,8 @@ async def today_tile(ws: str, owner: dict, t: date) -> dict:
                       "path": "/approvals"})
     items.append({"key": "inquiries", "label": "Inquiries without a reply", "path": "/leads",
                   "n": await db().leads.count_documents({"owner_id": ws, "status": "new", "first_action_at": {"$exists": False}})})
+    if plans.has(owner, "crm") or plans.has(owner, "pipeline"):
+        items.append({"key": "followups", "label": "Follow-ups due", "path": "/contacts?tab=followups", "n": await followups_due(ws, t)})
     if plans.has(owner, "money_owed"):
         items.append({"key": "due_today", "label": "Payments due today", "path": "/money",
                       "n": await db().dues.count_documents({"ws": ws, "status": "due", "due_date": t.isoformat()})})
@@ -84,15 +96,22 @@ async def leads_tile(ws: str, owner: dict, t: date) -> dict:
 
 async def pipeline_tile(ws: str, owner: dict, t: date) -> dict:
     stages = {k: {"key": k, "label": label, "n": 0, "value": 0.0} for k, label in STAGES}
-    async for x in db().leads.find({"owner_id": ws, "status": {"$in": ["new", "contacted"]}}, {"stage": 1, "value": 1}).limit(20000):
+    day = t.isoformat()
+    due = []
+    async for x in db().leads.find({"owner_id": ws, "status": {"$in": ["new", "contacted"]}}, {"stage": 1, "value": 1, "follow_up_on": 1, "name": 1}).limit(20000):
         s = stages.get(x.get("stage") or "identification", stages["identification"])
         s["n"] += 1
         s["value"] += float(x.get("value") or 0)
+        if x.get("follow_up_on") and x["follow_up_on"] <= day:
+            due.append(x)
     rows = list(stages.values())
     open_n = sum(s["n"] for s in rows)
     stuck = max(rows, key=lambda s: s["n"]) if open_n else None
+    due.sort(key=lambda x: x["follow_up_on"])
     return {"empty": not open_n, "stages": rows, "open": open_n, "open_value": round(sum(s["value"] for s in rows)),
-            "stuck": {"key": stuck["key"], "label": stuck["label"], "n": stuck["n"]} if stuck else None}
+            "stuck": {"key": stuck["key"], "label": stuck["label"], "n": stuck["n"]} if stuck else None,
+            "followups_due": len(due), "followups_overdue": sum(1 for x in due if x["follow_up_on"] < day),
+            "followups_names": [x.get("name") or "A deal" for x in due[:OWING_SHOWN]]}
 
 
 async def target_tile(ws: str, owner: dict, t: date) -> dict:
@@ -109,13 +128,18 @@ async def money_tile(ws: str, owner: dict, t: date) -> dict:
     overdue = overdue_n = due_week = collected = 0
     oldest = None
     any_due = False
+    owing: dict[str, dict] = {}     # who owes what: one row per customer, overdue first, then the biggest
     # open amounts and this month's payments only (not every due ever)
     async for d in db().dues.find({"ws": ws, "$or": [{"status": "due"}, {"paid_at": {"$gte": month_start}}]},
-                                  {"amount": 1, "status": 1, "due_date": 1, "paid_at": 1}).limit(20000):
+                                  {"amount": 1, "status": 1, "due_date": 1, "paid_at": 1, "customer": 1}).limit(20000):
         any_due = True
         amt = int(d.get("amount") or 0) / 100
         if d.get("status") == "due":
             day = d.get("due_date") or "9999-12-31"
+            name = (d.get("customer") or "").strip() or "A customer"
+            row = owing.setdefault(name.lower(), {"customer": name, "amount": 0.0, "overdue": False})
+            row["amount"] += amt
+            row["overdue"] = row["overdue"] or day < today_s
             if day < today_s:
                 overdue += amt
                 overdue_n += 1
@@ -125,8 +149,10 @@ async def money_tile(ws: str, owner: dict, t: date) -> dict:
         elif d.get("paid_at") and d["paid_at"] >= month_start:
             collected += amt
     any_due = any_due or bool(await db().dues.count_documents({"ws": ws}, limit=1))
+    who = sorted(owing.values(), key=lambda r: (not r["overdue"], -r["amount"]))
     return {"empty": not any_due, "overdue": round(overdue), "overdue_count": overdue_n, "due_this_week": round(due_week), "collected_month": round(collected),
-            "oldest_overdue_days": (t - date.fromisoformat(oldest)).days if oldest else None}
+            "oldest_overdue_days": (t - date.fromisoformat(oldest)).days if oldest else None,
+            "owing": [{**r, "amount": round(r["amount"])} for r in who[:OWING_SHOWN]], "owing_more": max(len(who) - OWING_SHOWN, 0)}
 
 
 async def cash_tile(ws: str, owner: dict, t: date) -> dict:

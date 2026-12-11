@@ -27,7 +27,7 @@ async def setup_cohort():
 async def attendee(uid: str, phone: str, finished: bool, **extra) -> dict:
     """An attendee on the signup access (the full hub, no end date), with every engine done or only the website."""
     u = {"_id": uid, "phone": phone, "name": f"Invented {uid}", "plan": "free", "role": "owner", "cohort": CODE, "team_of": None,
-         "session_version": 0, "created_at": now(), "welcome": {"on": True, "at": now()}, **extra}
+         "session_version": 0, "created_at": now(), "welcome": {"on": True, "at": now()}, "ref_code": f"REF-{uid}", **extra}
     await db().users.insert_one(u)
     await db().sites.insert_one({"_id": f"site-{uid}", "owner_id": uid, "slug": uid, "status": "live"})
     if finished:
@@ -44,7 +44,8 @@ async def test_finishers_keep_seven_days_and_everyone_else_until_midnight(client
     await attendee("ew-fin", "+919833077001", finished=True)
     await attendee("ew-early", "+919833077002", finished=False)
     await attendee("ew-paid", "+919833077003", finished=False, sub={"status": "active"})
-    await db().users.insert_one({"_id": "ew-other", "phone": "+919833077004", "plan": "free", "cohort": "SOMEONE-ELSE", "welcome": {"on": True}})
+    await db().users.insert_one({"_id": "ew-other", "phone": "+919833077004", "plan": "free", "cohort": "SOMEONE-ELSE", "welcome": {"on": True},
+                                  "ref_code": "REF-ew-other"})
 
     pv = (await admin.get(f"/api/admin/event/{CODE}/window")).json()
     assert pv["preview"]["counts"] == {"finished": 1, "left_early": 1, "paid": 1}

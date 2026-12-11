@@ -19,7 +19,7 @@ async def _coach_with(admin, owner_ids: list[str]):
 
 async def _owner(uid: str, phone: str) -> None:
     await db().users.insert_one({"_id": uid, "phone": phone, "name": f"Invented {uid}", "plan": "free", "role": "owner", "team_of": None,
-                                 "session_version": 0, "created_at": now(), "last_seen_at": now()})
+                                 "session_version": 0, "created_at": now(), "last_seen_at": now(), "ref_code": f"REF-{uid}"})
 
 
 async def _did_everything(uid: str) -> None:
