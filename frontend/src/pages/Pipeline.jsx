@@ -797,7 +797,7 @@ function EditDeal({ id, focus, board, stages, onClose, onChanged }) {
               <Field label="Expected to close"><input className="input" type="date" value={f.expected_close} onChange={set("expected_close")} /></Field>
               <Field label="Follow up on"><input className="input" type="date" value={f.follow_up_on} onChange={set("follow_up_on")} /></Field>
             </div>
-            {f.follow_up_on && <Field label="What to follow up about" hint="A reminder shows in your hub at 10am that day.">
+            {f.follow_up_on && <Field label="What to follow up about" hint="A reminder comes to your hub and your WhatsApp at 10am that day. If that day is today, it comes a minute or two after you save.">
               <input className="input" value={f.follow_up_note} maxLength={300} onChange={set("follow_up_note")} placeholder="Send the revised quotation" /></Field>}
           </div>
           <aside className="pp-modal-side">

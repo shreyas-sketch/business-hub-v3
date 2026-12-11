@@ -17,7 +17,7 @@ from pymongo.errors import DuplicateKeyError
 from .. import plans
 from ..db import IST, db, now
 from ..services import new_id, notify
-from .catalog import AGENTS, Skip, Spec
+from .catalog import AGENTS, RetrySoon, Skip, Spec
 
 log = logging.getLogger("agents")
 DEFAULTS = {"on": True, "autonomy": "ask"}
@@ -121,6 +121,9 @@ async def execute(owner: dict, spec: Spec, run: dict) -> tuple[str, str]:
         status = "done"
     except Skip as s:
         status, note = "skipped", str(s) or "Nothing to do"
+    except RetrySoon as r:
+        status, note = "retry", str(r)
+        run["retry_minutes"] = r.minutes
     except HTTPException as e:
         if e.status_code == 402:
             status, note = "paused", "paused: no AI runs left"
@@ -169,12 +172,28 @@ async def finish(job: dict, status: str, note: str, at: datetime) -> None:
     await db().agent_jobs.update_one({"_id": job["_id"]}, {"$set": {"status": status, "note": note[:300], "finished_at": at}})
 
 
-async def retry_later(job: dict, at: datetime, note: str) -> None:
+async def retry_later(job: dict, at: datetime, note: str, minutes: int | None = None) -> None:
     attempts = job.get("attempts", 0) + 1
     if attempts >= MAX_ATTEMPTS:
         await finish(job, "failed", note, at)
         return
-    await db().agent_jobs.update_one({"_id": job["_id"]}, {"$set": {"attempts": attempts, "run_at": at + timedelta(minutes=RETRY_MINUTES), "note": note}})
+    await db().agent_jobs.update_one({"_id": job["_id"]}, {"$set": {"attempts": attempts, "run_at": at + timedelta(minutes=minutes or RETRY_MINUTES),
+                                                                   "note": note}})
+
+
+def last_try(job: dict | None) -> bool:
+    """Whether this run of a job is its last chance (no job: a one-off run, so yes)."""
+    return not job or job.get("attempts", 0) + 1 >= MAX_ATTEMPTS
+
+
+async def reschedule(ws: str, agent: str, job_id: str, run_at: datetime, payload: dict) -> None:
+    """One job per id: a scheduled one moves to the new time, a finished one is replaced by a fresh one."""
+    moved = await db().agent_jobs.update_one({"_id": job_id, "status": "scheduled"}, {"$set": {"run_at": run_at, "payload": payload}})
+    if not moved.matched_count:
+        done = await db().agent_jobs.find_one({"_id": job_id}, {"status": 1})
+        if done and done.get("status") != "cancelled":
+            await db().agent_jobs.delete_one({"_id": job_id, "status": {"$ne": "scheduled"}})   # last time's run already finished
+        await schedule(ws, agent, run_at, payload, job_id=job_id)
 
 
 def job_claim_key(job: dict) -> str:

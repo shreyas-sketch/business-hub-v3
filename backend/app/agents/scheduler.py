@@ -22,6 +22,7 @@ CONCURRENCY = 8
 JOB_BATCH = 300
 STUCK_AFTER = timedelta(minutes=30)
 FINAL = {"done": "done", "skipped": "skipped", "paused": "skipped", "failed": "failed"}
+ONE_PER_OWNER = {"crm_followup"}
 
 
 def _chunks(items: list, n: int = 400):
@@ -57,16 +58,32 @@ async def run_job(job: dict, at: datetime) -> bool:
     if reason:
         await finish(job, "skipped", reason, at)
         return True
-    status, note = await execute(owner, spec, {"at": at, "slot": None, "job": job, "spec": spec})
+    run = {"at": at, "slot": None, "job": job, "spec": spec}
+    status, note = await execute(owner, spec, run)
     if status == "retry":
-        await retry_later(job, at, note)
+        await retry_later(job, at, note, run.get("retry_minutes"))
     else:
         await finish(job, FINAL.get(status, "failed"), note, at)
     return True
 
 
+def _one_per_owner(due: list[dict]) -> list[dict]:
+    """Agents whose run sends everything of that owner due at once (CRM follow-ups as one WhatsApp) run once per owner
+    per tick: the rest wait in the queue, where that run takes them, so they never race it into separate messages."""
+    seen, out = set(), []
+    for j in due:
+        if j.get("agent") in ONE_PER_OWNER:
+            k = (j["agent"], j.get("ws"))
+            if k in seen:
+                continue
+            seen.add(k)
+        out.append(j)
+    return out
+
+
 async def run_due_jobs(at: datetime) -> int:
-    due = [j async for j in db().agent_jobs.find({"status": "scheduled", "run_at": {"$lte": at}}).sort("run_at", 1).limit(JOB_BATCH)]
+    due = [j async for j in db().agent_jobs.find({"status": "scheduled", "run_at": {"$lte": at}}).sort([("run_at", 1), ("_id", 1)]).limit(JOB_BATCH)]
+    due = _one_per_owner(due)
     results = await _bounded([_safe(run_job(j, at), f"job {j['_id']}") for j in due])
     return sum(1 for r in results if r)
 

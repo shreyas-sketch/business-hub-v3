@@ -45,7 +45,14 @@ Also used by the event link's "Send my code" and by the Day-1 report.
 
 ### 3. Any other alert to the owner: `AISENSY_OWNER_ALERT_CAMPAIGN`
 Used for compliance reminders, cash-flow warnings, the Monday CEO report, WhatsApp chats that need the owner, new email
-inquiries and attachments, and CRM follow-up reminders ("Follow up today: Ramesh Patel — Send the revised quotation").
+inquiries and attachments, CRM follow-up reminders and the unpaid-invoices reminder sent when the owner switches payment
+reminders on. A follow-up dated today arrives a minute or two after it's saved (never before 8am), and an owner's
+follow-ups due together come as one message:
+
+- "Your business just reminded you: follow up today with 5 enquiries worth ₹1,75,000: Ramesh Patel (₹50,000); Neha Joshi (₹30,000); …"
+- "Your business just reminded you: 3 unpaid invoices, ₹1,20,000 owed. Mehta Traders ₹40,000 (12 days overdue); Sharma Stores ₹30,000 (due today); … Payment reminders are on: …"
+
+If AiSensy doesn't take one (busy, a rate limit with a full event room), it is tried again after 2 minutes, 3 tries in all.
 
 - **Name:** `hub_owner_alert`
 - **Category:** Utility

@@ -25,6 +25,15 @@ class Skip(Exception):
     """Raised by a runner when there was nothing to do (the lead was already won, no profile yet...)."""
 
 
+class RetrySoon(Exception):
+    """Raised by a job's runner when a send failed for a reason that may pass (WhatsApp busy): the job runs again in
+    `minutes`, at most jobs.MAX_ATTEMPTS times in all."""
+
+    def __init__(self, note: str, minutes: int):
+        super().__init__(note)
+        self.minutes = minutes
+
+
 @dataclass
 class Spec:
     key: str

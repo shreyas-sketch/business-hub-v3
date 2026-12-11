@@ -7,11 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .. import followups, mailer, plans
-from ..agents import catalog
+from ..agents import catalog, jobs
 from ..agents.catalog import Skip
 from ..config import settings
 from ..context import Ctx, feature
-from ..db import db, now, public
+from ..db import IST, db, now, public
 from ..services import track
 
 router = APIRouter(prefix="/api")
@@ -59,6 +59,8 @@ async def approve(body: ApproveIn, ctx: Ctx = Depends(feature("auto_reminders", 
     await db().followup_auto.update_one({"_id": ctx.ws}, {"$set": {"on": True, "approved_at": now(), "approved_by": ctx.actor, "approved_hash": s["hash"],
                                                                    "approved_samples": s["samples"], "whatsapp": whatsapp}}, upsert=True)
     await track("auto_followups_on", ctx.ws, whatsapp=whatsapp)
+    # The owner's own reminder of what's unpaid, on their WhatsApp within a minute or two (the next scheduler tick).
+    await jobs.reschedule(ctx.ws, "payment_owner_alert", f"payowner:{ctx.ws}", now(), {})
     return await get_auto(ctx)
 
 
@@ -117,6 +119,25 @@ async def payment_followups_auto(owner: dict, run: dict):
     if not r["sent"] and not r["failed"]:
         raise Skip("No follow-ups due today.")
     return f"{r['sent']} payment follow-up{'s' if r['sent'] != 1 else ''} emailed" + (f"; {r['failed']} couldn't be sent" if r["failed"] else "") + "."
+
+
+async def payment_owner_alert(owner: dict, run: dict):
+    """Once, when payment reminders are switched on: what's unpaid, to the owner (never to a customer)."""
+    from .. import owner_alert
+    ws = owner["_id"]
+    if not (await followups.get_state(ws)).get("on"):
+        raise Skip("Payment reminders were switched off again.")
+    text = await followups.owner_summary(ws, run["at"].astimezone(IST).date())
+    if not text:
+        raise Skip("Nothing unpaid in Money owed.")
+    how = await owner_alert.deliver(owner, text, "payment_owner_alert", run.get("job"))
+    return f"{text[:200]} ({how})"
+
+
+catalog.register("payment_owner_alert", {
+    "name": "Unpaid invoices reminder", "feature": "auto_reminders", "trigger": "lead", "customer_facing": False, "info_only": True,
+    "what": "When you switch payment reminders on: what customers still owe you, on your WhatsApp and in your hub.",
+    "when": "When payment reminders are switched on", "group": "alerts"}, payment_owner_alert)
 
 
 async def _ready(owners: list[dict]) -> set:

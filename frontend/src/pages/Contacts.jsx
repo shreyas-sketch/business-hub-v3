@@ -259,7 +259,7 @@ function ContactPage({ id }) {
               {team.length > 1 && <Field label="Handled by"><select className="select" value={f.assignee_id} onChange={set("assignee_id")}>
                 <option value="">Not set</option>{team.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>}
             </div>
-            {f.follow_up_on && <Field label="What to follow up about" hint="A reminder comes to your hub at 10am that day.">
+            {f.follow_up_on && <Field label="What to follow up about" hint="A reminder comes to your hub and your WhatsApp at 10am that day. If that day is today, it comes a minute or two after you save.">
               <input className="input" value={f.follow_up_note} maxLength={300} onChange={set("follow_up_note")} /></Field>}
             <FormError msg={err} />
             {dirty && <Busy className="btn primary" onError={setErr} run={save}>Save changes</Busy>}
