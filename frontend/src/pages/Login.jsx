@@ -15,7 +15,8 @@ export default function Login() {
   const [needName, setNeedName] = useState(false);   // a new number: the account is made only with the person's name
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState(params.get("signup") ? "register" : "login");
+  const [mode, setMode] = useState(params.get("signup") ? "register" : params.get("forgot") ? "forgot" : "login");
+  const [resetSent, setResetSent] = useState(null);   // "Forgot your password?": the answer, whatever the email
   const [f, setF] = useState({ name: "", email: "", password: "", phone: "" });
 
   const done = async () => {
@@ -52,11 +53,16 @@ export default function Login() {
       await done();
     } catch (err) { toast(err.message, "err"); } finally { setBusy(false); }
   };
+  const forgot = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try { setResetSent(await api("/auth/password/forgot", { method: "POST", body: { email: f.email } })); }
+    catch (err) { toast(err.message, "err"); } finally { setBusy(false); }
+  };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const switchTo = (w) => { setWay(w); setSent(null); setCode(""); setCodeFailed(false); setNeedName(false); };
+  const switchTo = (w) => { setWay(w); setSent(null); setCode(""); setCodeFailed(false); setNeedName(false); if (w === "mobile" && mode === "forgot") setMode("login"); };
 
   const title = way === "email"
-    ? (mode === "register" ? <>Create your <em>free</em> hub.</> : <>Log in with your <em>email</em>.</>)
+    ? (mode === "register" ? <>Create your <em>free</em> hub.</> : mode === "forgot" ? <>Forgot your <em>password</em>?</> : <>Log in with your <em>email</em>.</>)
     : needName ? <>Welcome. What's your <em>name</em>?</> : sent ? <>Enter the <em>code</em>.</> : <>Log in with your <em>mobile</em>.</>;
 
   return (
@@ -105,7 +111,24 @@ export default function Login() {
           </form>
         )}
 
-        {way === "email" && (
+        {way === "email" && mode === "forgot" && (resetSent ? (
+          <div className="stack">
+            <p className="sub">If {f.email} has an OwnerDesk account, a link to choose a new password is on its way. It works for {resetSent.minutes} minutes. Check your spam folder too.</p>
+            {resetSent.dev_link && <p className="prompt mono" style={{ wordBreak: "break-all" }}>Development mode — <a href={resetSent.dev_link}>{resetSent.dev_link}</a></p>}
+            <p className="hint">No email? <button type="button" className="linkbtn" onClick={() => switchTo("mobile")}>Log in with the code on your WhatsApp</button> instead.</p>
+            <button type="button" className="btn ghost" onClick={() => { setResetSent(null); setMode("login"); }}>Back to log in</button>
+          </div>
+        ) : (
+          <form className="stack" onSubmit={forgot}>
+            <p className="sub">Type the email you log in with. We'll send you a link to choose a new password.</p>
+            <label className="field"><span className="label">Email</span>
+              <input className="input" type="email" autoComplete="email" maxLength={254} value={f.email} onChange={set("email")} required autoFocus placeholder="you@business.in" />
+            </label>
+            <button className="btn primary" disabled={busy}>{busy ? "Sending…" : "Send me a link"}</button>
+            <p className="hint">Or <button type="button" className="linkbtn" onClick={() => switchTo("mobile")}>log in with the code on your WhatsApp</button> · <button type="button" className="linkbtn" onClick={() => setMode("login")}>Back to log in</button></p>
+          </form>
+        ))}
+        {way === "email" && mode !== "forgot" && (
           <form className="stack" onSubmit={withEmail}>
             {mode === "register" && (
               <label className="field"><span className="label">Your name</span>
@@ -129,7 +152,7 @@ export default function Login() {
             <p className="hint">
               {mode === "register"
                 ? <>Already have an account? <button type="button" className="linkbtn" onClick={() => setMode("login")}>Log in</button></>
-                : <>New here? <button type="button" className="linkbtn" onClick={() => setMode("register")}>Create a free account</button></>}
+                : <><button type="button" className="linkbtn" onClick={() => { setMode("forgot"); setResetSent(null); }}>Forgot your password?</button> · New here? <button type="button" className="linkbtn" onClick={() => setMode("register")}>Create a free account</button></>}
             </p>
           </form>
         )}
