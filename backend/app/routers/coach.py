@@ -106,7 +106,7 @@ async def progress(owner: dict) -> list[dict]:
     rows = [
         ("Website", {"live": "Live", "draft": "Draft, not published"}.get(site.get("status"), "Not made yet")),
         ("Brand kit", "Written" if (await db().brand_kits.find_one({"_id": ws}, {"messages": 1}) or {}).get("messages") else "Not yet"),
-        ("SOPs written", await n("kits", {"owner_id": ws, "kind": "sop"})),
+        ("SOPs written", await n("kits", {"ws": ws, "kind": "sop"})),      # SOPs are kept under ws, not owner_id
         ("Pipeline", "Set up" if await db().pipelines.find_one({"_id": ws}, {"_id": 1}) else "Not set up"),
         ("Open deals", await n("leads", {"owner_id": ws, "status": {"$in": list(crm.OPEN)}})),
         ("Inquiries in the last 7 days", await n("leads", {"owner_id": ws, "created_at": {"$gte": week}})),
@@ -164,7 +164,11 @@ async def _client_list(user: dict, q: str, paid: str, cohort: str, limit: int) -
 
 @router.get("/coach/clients")
 async def clients(q: str = "", paid: str = "", cohort: str = "", user: dict = Depends(staff_user)):
-    out = [await summary(u) for u in await _client_list(user, q, paid, cohort, 100)]
+    from .. import event_window as ew
+    out = []
+    for u in await _client_list(user, q, paid, cohort, 100):
+        ck = await ew.checklist(u)       # the event's hands-on activities: how many done, and all six engines or not
+        out.append({**await summary(u), "event": {"done": ck["done"], "total": ck["total"], "finished": ck["finished"]}})
     if bo.at_least(user["_level"], "admin"):
         cohorts = [c["code"] async for c in db().cohorts.find({}, {"code": 1}).sort("code", 1)]
     else:
@@ -239,7 +243,8 @@ async def coach_remove(client_id: str, user: dict = Depends(staff_user)):
 @router.get("/coach/clients/{client_id}")
 async def client(client_id: str, user: dict = Depends(staff_user)):
     owner = await _client(user, client_id)
-    return {"client": await summary(owner), "progress": await progress(owner),
+    from .. import event_window as ew
+    return {"client": await summary(owner), "progress": await progress(owner), "event": await ew.checklist(owner),
             "templates": await te.overview(owner, "owner", user["_level"]), "level": user["_level"]}
 
 
@@ -430,17 +435,27 @@ async def client_xray_pdf(client_id: str, user: dict = Depends(staff_user)):
 
 
 @router.get("/coach/xrays.zip")
-async def xrays_zip(q: str = "", paid: str = "", cohort: str = "", user: dict = Depends(staff_user)):
-    """The X-Rays of the clients in the list as it's filtered (at most 100), in one zip."""
+async def xrays_zip(q: str = "", paid: str = "", cohort: str = "", event: str = "", user: dict = Depends(staff_user)):
+    """The X-Rays of the clients in the list as it's filtered (at most 100), in one zip. `event`: all (did every event
+    activity), engines (finished all six engines) or not (missed one), as the list filters it."""
     from fastapi.responses import Response
-    from .. import xray
+    from .. import event_window as ew, xray
     await rate_limit(f"xray-zip:{user['_id']}", 10, 3600, "Too many batch downloads in an hour. Try again a little later.")
     owners = await _client_list(user, q, paid, cohort, xray.ZIP_MAX)
+    if event in ("all", "engines", "not"):
+        keep = []
+        for o in owners:
+            ck = await ew.checklist(o)
+            full = ck["done"] == ck["total"]
+            if (event == "all" and full) or (event == "engines" and ck["finished"]) or (event == "not" and not full):
+                keep.append(o)
+        owners = keep
     if not owners:
         raise HTTPException(404, "No client matches this list.")
     docs = await xray.many(owners, user)
     data = xray.zip_of([(xray.filename(d["facts"]), xray.pdf(d["facts"], d)) for d in docs])
-    tag = "-".join(x for x in (cohort.strip().upper(), {"no": "not-paid", "yes": "paid"}.get(paid.strip().lower(), "")) if x) or "clients"
+    tag = "-".join(x for x in (cohort.strip().upper(), {"no": "not-paid", "yes": "paid"}.get(paid.strip().lower(), ""),
+                               {"all": "every-activity", "engines": "six-engines", "not": "missed-one"}.get(event, "")) if x) or "clients"
     return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="X-Rays-{tag}.zip"'})
 
 

@@ -116,9 +116,10 @@ def day_end(day: date) -> datetime:
     return datetime.combine(day, dtime(23, 59, 59), tzinfo=IST)
 
 
-async def progress(u: dict, day: date) -> dict:
-    """{activities: [{key, engine, n, label, done}], engines: {engine: bool}, finished: bool}."""
-    since = day_start(day)
+async def progress(u: dict, day: date | None) -> dict:
+    """{activities: [{key, engine, n, label, done}], engines: {engine: bool}, finished: bool}. With no event day, a
+    dashboard visit on any day counts."""
+    since = day_start(day) if day else datetime(2000, 1, 1, tzinfo=timezone.utc)
     acts = []
     for key, engine, n, label, check in ACTIVITIES:
         try:
@@ -129,6 +130,103 @@ async def progress(u: dict, day: date) -> dict:
         acts.append({"key": key, "engine": engine, "n": n, "label": label, "done": done})
     engines = {e: any(a["done"] for a in acts if a["engine"] == e) for e in ENGINES}
     return {"activities": acts, "engines": engines, "finished": all(engines.values())}
+
+
+# ───────────────────────── the coach's checklist: done or not, and what they built ─────────────────────────
+# The event's hands-on activities by their number on the checklist. 6 is two steps (deals with follow-ups, unpaid invoices):
+# it counts as done when both are.
+CHECKLIST = [
+    (3, "Signed up and filled the questionnaire", ("signup",)),
+    (4, "Website published", ("website",)),
+    (5, "SOP written", ("sop",)),
+    (6, "Pipeline, follow-ups and unpaid invoices", ("pipeline", "money")),
+    (8, "Revenue Multiplier", ("multiplier",)),
+    (9, "Website inquiries received", ("inquiries",)),
+    (11, "Quotation made", ("quote",)),
+    (13, "Brand kit and posts", ("brand",)),
+    (14, "Dashboard opened", ("dashboard",)),
+]
+
+
+def _when(t) -> str:
+    return _aware(t).astimezone(IST).strftime("%d %b, %I:%M %p") if isinstance(t, datetime) else ""
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+async def built(u: dict) -> dict:
+    """{activity key: one line on what they made}, empty when they made nothing for it."""
+    from .billing import inr
+    from .sites import site_url
+    ws, out = u["_id"], {}
+    form = await db().signup_forms.find_one({"_id": ws}, {"at": 1})
+    if form:
+        out["signup"] = ("Questionnaire filled " + _when(form.get("at"))).strip()
+    site = await db().sites.find_one({"owner_id": ws}, {"status": 1, "slug": 1})
+    if site:
+        out["website"] = f"Live at {site_url(site['slug'])}" if site.get("status") == "live" and site.get("slug") else "Made, not published yet"
+    sops = [d.get("title") or "Untitled" async for d in db().kits.find({"ws": ws, "kind": "sop"}, {"title": 1}).sort("updated_at", -1).limit(3)]
+    if sops:
+        n = await db().kits.count_documents({"ws": ws, "kind": "sop"})
+        out["sop"] = f"{_plural(n, 'SOP')}: " + ", ".join(sops) + (" …" if n > len(sops) else "")
+    deals = [d async for d in db().leads.find({"owner_id": ws, "created_by": {"$exists": True}}, {"value": 1, "follow_up_on": 1}).limit(1000)]
+    if deals:
+        value = sum(float(d.get("value") or 0) for d in deals)
+        fu = sum(1 for d in deals if d.get("follow_up_on"))
+        out["pipeline"] = f"{_plural(len(deals), 'deal')}" + (f" worth {inr(round(value * 100))}" if value else "") + f", {fu} with a follow-up date"
+    dues = [d async for d in db().dues.find({"ws": ws}, {"amount": 1, "status": 1}).limit(1000)]
+    if dues:
+        unpaid = [d for d in dues if d.get("status") == "due"]
+        rem = await db().followup_auto.find_one({"_id": ws}, {"on": 1})
+        out["money"] = f"{_plural(len(unpaid), 'unpaid invoice')}, {inr(sum(int(d.get('amount') or 0) for d in unpaid))} owed" + (
+            "; payment reminders on" if (rem or {}).get("on") else "")
+    lev = await db().levers.find_one({"_id": ws}, {"result": 1})
+    if lev and lev.get("result"):
+        r = lev["result"]
+        out["multiplier"] = (f"{inr(round((r.get('revenue') or 0) * 100))} → {inr(round((r.get('new_revenue') or 0) * 100))} a year"
+                             + (f" (+{r['growth_pct']}%)" if r.get("growth_pct") is not None else ""))
+    n = await db().leads.count_documents({"owner_id": ws, "source": "website"})
+    if n:
+        out["inquiries"] = f"{n} {'inquiry' if n == 1 else 'inquiries'} from the website"
+    n = await db().quotes.count_documents({"ws": ws, "kind": "quote"})
+    if n:
+        out["quote"] = _plural(n, "quotation")
+    kit = await db().brand_kits.find_one({"_id": ws}, {"messages": 1}) or {}
+    posts = await db().sm_posts.count_documents({"owner_id": ws})
+    if kit.get("messages") or posts:
+        out["brand"] = ("Brand kit saved" if kit.get("messages") else "No brand kit yet") + f" · {_plural(posts, 'post')}"
+    if isinstance(u.get("dashboard_seen_at"), datetime):
+        out["dashboard"] = f"Last opened {_when(u['dashboard_seen_at'])}"
+    return out
+
+
+def event_day_of(u: dict, cohort: dict | None) -> date | None:
+    """The day the owner's event ran: the window's day, else the cohort's workshop date. None: no event (any day counts)."""
+    if not cohort:
+        return None
+    v = window_of(cohort).get("day") or cohort.get("workshop_date")
+    try:
+        return date.fromisoformat(str(v)[:10]) if v else None
+    except ValueError:
+        return None
+
+
+async def checklist(u: dict) -> dict:
+    """For the coach: each numbered activity, done or not, with what they built, and whether they finished all six engines."""
+    code = u.get("cohort") or (u.get("trial") or {}).get("cohort")
+    cohort = await db().cohorts.find_one({"code": code}) if code else None
+    day = event_day_of(u, cohort)
+    p = await progress(u, day)
+    done = {a["key"]: a["done"] for a in p["activities"]}
+    made = await built(u)
+    items = []
+    for n, label, keys in CHECKLIST:
+        items.append({"n": n, "label": label, "done": all(done.get(k) for k in keys),
+                      "built": " · ".join(made[k] for k in keys if made.get(k))})
+    return {"items": items, "done": sum(1 for i in items if i["done"]), "total": len(items), "finished": p["finished"],
+            "engines": p["engines"], "cohort": code, "day": day.isoformat() if day else None}
 
 
 async def mark_dashboard_seen(owner_id: str) -> None:
