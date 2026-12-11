@@ -584,7 +584,7 @@ async def test_owner_checks_only_run_for_owners_who_set_them_up(client):
     for key in ("cashflow_watch", "compliance_reminders", "target_check", "payment_followups_auto"):
         assert catalog.AGENTS[key].ready and uid not in await catalog.AGENTS[key].ready([owner]), key
     agents = (await c.get("/api/agents")).json()
-    assert {a["key"] for a in agents["alerts"]} == {"cashflow_watch", "compliance_reminders", "target_check"}
+    assert {a["key"] for a in agents["alerts"]} == {"cashflow_watch", "compliance_reminders", "target_check", "payment_owner_alert"}
     assert [a["key"] for a in agents["approve_once"]] == ["payment_followups_auto"]
     await c.put("/api/knowledge/targets", json={"monthly_revenue": 500000})
     await knowledge.settle()
