@@ -72,6 +72,11 @@ const RENDER = {
           ))}
         </div>
         {d.stuck && <span className="small muted">Most deals sit at <b className="paper">{d.stuck.label}</b> ({d.stuck.n}).</span>}
+        {d.followups_due > 0 && (
+          <span className="small"><b>{d.followups_due} {d.followups_due === 1 ? "follow-up" : "follow-ups"} due</b>
+            {d.followups_overdue ? ` (${d.followups_overdue} overdue)` : ""}
+            {d.followups_names?.length ? `: ${d.followups_names.join(", ")}${d.followups_due > d.followups_names.length ? ` and ${d.followups_due - d.followups_names.length} more` : ""}` : ""}</span>
+        )}
       </>
     );
   },
@@ -97,6 +102,17 @@ const RENDER = {
         ["Collected this month", <Money v={d.collected_month} />],
         d.oldest_overdue_days != null && ["Oldest overdue", `${d.oldest_overdue_days} ${d.oldest_overdue_days === 1 ? "day" : "days"}`],
       ]} />
+      {d.owing?.length > 0 && (
+        <div className="stack" style={{ gap: 2 }}>
+          <span className="label">Who owes you</span>
+          {d.owing.map((o) => (
+            <div key={o.customer} className="row between small">
+              <span>{o.customer}{o.overdue && <span className="muted"> · overdue</span>}</span><Money v={o.amount} />
+            </div>
+          ))}
+          {d.owing_more > 0 && <span className="small muted">and {d.owing_more} more</span>}
+        </div>
+      )}
     </>
   ),
   cash_flow: (d) => (
