@@ -1,5 +1,8 @@
+import hashlib
+import html
 import logging
 import re
+import secrets
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -189,7 +192,9 @@ class SetPasswordIn(BaseModel):
 async def _finish_login(user: dict, response: Response) -> None:
     if user.get("disabled"):
         raise HTTPException(403, "This account has been paused. Please contact the Business AI team.")
-    role = "admin" if user["phone"] in settings.admin_phones else "owner"  # ADMIN_PHONES is the single source of truth
+    # the same rule as the code login: ADMIN_PHONES / SUPERADMIN_PHONES and the coaches list are the single source of truth
+    # (ADMIN_PHONES alone used to demote a super admin listed only in SUPERADMIN_PHONES, and every coach, to "owner")
+    role = "admin" if bo.is_admin_phone(user["phone"]) else "coach" if await bo.coach_for(user) else "owner"
     await db().users.update_one({"_id": user["_id"]}, {"$set": {"last_seen_at": now(), "role": role}})
     await track("login", user["_id"])
     issue_session(response, user)
@@ -205,7 +210,7 @@ async def register(body: RegisterIn, request: Request, response: Response):
         raise HTTPException(400, "Please use an Indian mobile number.")
     if not clean_name(body.name):
         raise HTTPException(400, NAME_NEEDED)
-    if phone in settings.admin_phones:
+    if bo.is_admin_phone(phone):           # SUPERADMIN_PHONES too
         raise HTTPException(403, "This number logs in with the mobile code.")
     if await db().users.find_one({"email": email}, {"_id": 1}):
         raise HTTPException(409, "This email already has an account. Log in instead.")
@@ -249,6 +254,107 @@ async def set_password(body: SetPasswordIn, user: dict = Depends(current_user)):
     except DuplicateKeyError:
         raise HTTPException(409, "This email is already used by another account.")
     return {"ok": True, "email": email}
+
+
+# ───────────────────────── Forgot password: a one-time link by email (Resend) ─────────────────────────
+# The link carries a random token after "#" (never sent to a server, so never in a log); only its SHA-256 is stored. It works
+# once, for PASSWORD_RESET_MINUTES, and asking again makes the older link stop working. The answer to "send me a link" is the
+# same whether or not the email has an account. Using it sets the password, logs out every other session and logs them in.
+# password_resets {_id: sha256(token), user_id, email, at, expires_at, used_at, ip}
+class ForgotIn(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class ResetIn(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    password: str = Field(default="", max_length=200)
+
+
+def _reset_hash(token: str) -> str:
+    return hashlib.sha256(token.strip().encode()).hexdigest()
+
+
+def _reset_email(link: str, name: str, minutes: int) -> tuple[str, str, str]:
+    program = settings.program_name or "OwnerDesk"
+    hello = f"Hello {name.split(' ')[0]}," if name else "Hello,"
+    subject = f"Reset your {program} password"
+    text = (f"{hello}\n\nSomeone (we hope you) asked to reset the password for your {program} account. Open this link to choose a "
+            f"new one:\n\n{link}\n\nIt works once, for {minutes} minutes. If you didn't ask, ignore this email: your password stays as "
+            f"it is.\n\nYou can always log in with the 6-digit code on your WhatsApp instead.\n\n— {program}")
+    safe = html.escape
+    body = (f"<p>{safe(hello)}</p><p>Someone (we hope you) asked to reset the password for your {safe(program)} account.</p>"
+            f"<p><a href=\"{safe(link)}\" style=\"display:inline-block;padding:12px 20px;background:#111;color:#fff;border-radius:8px;"
+            f"text-decoration:none\">Choose a new password</a></p>"
+            f"<p style=\"color:#555;font-size:14px\">It works once, for {minutes} minutes. If you didn't ask, ignore this email: your "
+            f"password stays as it is. You can always log in with the 6-digit code on your WhatsApp instead.</p>"
+            f"<p style=\"color:#555;font-size:13px\">If the button doesn't open, copy this into your browser:<br>{safe(link)}</p>")
+    return subject, text, body
+
+
+@router.post("/auth/password/forgot")
+async def forgot_password(body: ForgotIn, request: Request):
+    from .. import system_mail
+    email = (body.email or "").strip().lower()[:254]
+    await rate_limit(f"pwreset-ip:{client_ip(request)}", settings.otp_per_ip_per_hour, 3600, "Too many attempts from this network. Try again later.")
+    if not EMAIL_RE.match(email):
+        raise HTTPException(400, "Enter a valid email address.")
+    await rate_limit(f"pwreset:{email}", 5, 3600, "We've sent several links to this email in the last hour. Check your inbox and spam folder.")
+    out: dict = {"ok": True, "minutes": settings.password_reset_minutes}
+    user = await db().users.find_one({"email": email})
+    if user and user.get("password") and not user.get("disabled") and not user.get("deleting_at"):
+        token = secrets.token_urlsafe(32)
+        await db().password_resets.delete_many({"user_id": user["_id"], "used_at": None})    # only the newest link works
+        await db().password_resets.insert_one({"_id": _reset_hash(token), "user_id": user["_id"], "email": email, "at": now(),
+                                               "expires_at": now() + timedelta(minutes=settings.password_reset_minutes), "used_at": None,
+                                               "ip": client_ip(request)})
+        link = f"{settings.app_url}/reset#{token}"
+        subject, text, body_html = _reset_email(link, user.get("name") or "", settings.password_reset_minutes)
+        sent = await system_mail.send(email, subject, text, body_html, "password_reset")
+        await track("password_reset_requested", user["_id"], sent=sent["sent"], via=sent["via"])
+        if sent["via"] == "dev":
+            out["dev_link"] = link          # a laptop or the tests: no email service, so the link is shown on screen
+        elif not sent["sent"]:
+            # the one case that says more than "check your email": nothing could be sent, and the person must not wait for it
+            raise HTTPException(503, "We couldn't send the email just now. Log in with the 6-digit code on your WhatsApp instead.")
+    return out
+
+
+async def _valid_reset(token: str) -> dict | None:
+    return await db().password_resets.find_one({"_id": _reset_hash(token), "used_at": None, "expires_at": {"$gt": now()}})
+
+
+@router.post("/auth/password/reset/check")
+async def check_reset(body: ResetIn, request: Request):
+    """Before the form shows: is the link still good? (The email is shown masked, so they know which account.)"""
+    await rate_limit(f"pwreset-check:{client_ip(request)}", settings.otp_per_ip_per_hour, 3600, "Too many attempts from this network. Try again later.")
+    doc = await _valid_reset(body.token)
+    if not doc:
+        return {"ok": False}
+    local, _, domain = doc["email"].partition("@")
+    return {"ok": True, "email": f"{local[:2]}{'•' * max(len(local) - 2, 1)}@{domain}"}
+
+
+@router.post("/auth/password/reset")
+async def reset_password(body: ResetIn, request: Request, response: Response):
+    await rate_limit(f"pwreset-use:{client_ip(request)}", settings.otp_per_ip_per_hour, 3600, "Too many attempts from this network. Try again later.")
+    _check_password(body.password)
+    gone = "This link has expired or was already used. Ask for a new one from the login page."
+    # claimed in one step, so the same link can't be used twice at once
+    doc = await db().password_resets.find_one_and_update({"_id": _reset_hash(body.token), "used_at": None, "expires_at": {"$gt": now()}},
+                                                         {"$set": {"used_at": now(), "used_ip": client_ip(request)}})
+    if not doc:
+        raise HTTPException(400, gone)
+    user = await db().users.find_one({"_id": doc["user_id"]})
+    if not user or user.get("email") != doc["email"] or user.get("deleting_at"):
+        raise HTTPException(400, gone)
+    if user.get("disabled"):
+        raise HTTPException(403, "This account has been paused. Please contact the Business AI team.")
+    await db().users.update_one({"_id": user["_id"]}, {"$set": {"password": hash_password(body.password), "password_reset_at": now()},
+                                                      "$inc": {"session_version": 1}})       # every other session is logged out
+    await db().password_resets.delete_many({"user_id": user["_id"], "used_at": None})
+    await track("password_reset", user["_id"])
+    await _finish_login(await db().users.find_one({"_id": user["_id"]}), response)
+    return {"ok": True}
 
 
 async def _claim_attempt(otp: dict) -> str | None:

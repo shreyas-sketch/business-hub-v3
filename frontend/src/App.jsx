@@ -8,6 +8,7 @@ import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
 import Onboarding from "./pages/Onboarding.jsx";
 import Home from "./pages/Home.jsx";
+const ResetPassword = lazy(() => import("./pages/ResetPassword.jsx"));
 const Brand = lazy(() => import("./pages/Brand.jsx"));
 const Website = lazy(() => import("./pages/Website.jsx"));
 const Leads = lazy(() => import("./pages/Leads.jsx"));
@@ -406,6 +407,8 @@ export default function App() {
   let page;
   if (path === "/report" || path.startsWith("/report/")) {   // the ₹99 webinar tool: no login, whoever is (or isn't) logged in
     page = <Suspense fallback={<div className="main muted">Loading…</div>}><Day1 /></Suspense>;
+  } else if (path === "/reset") {   // the "Forgot your password?" email's link: works logged in or out (it logs this account in)
+    page = <Suspense fallback={<div className="main muted">Loading…</div>}><ResetPassword /></Suspense>;
   } else if (path === "/event" || path.startsWith("/event/")) {   // the live event link: no login until they save their pack
     page = <Suspense fallback={<div className="main muted">Loading…</div>}><Event /></Suspense>;
   } else if (path.startsWith("/k/")) {   // v2.3: the key-person questionnaire an employee fills in on their phone (no login)

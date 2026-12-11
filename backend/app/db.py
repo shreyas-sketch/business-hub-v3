@@ -48,12 +48,14 @@ async def ensure_indexes() -> None:
     await d.runs.create_index([("user_id", 1), ("created_at", -1)])
     await d.outputs.create_index([("user_id", 1), ("created_at", -1)])
     await d.otps.create_index("phone")
+    await d.password_resets.create_index("user_id")
     await d.otp_attempts.create_index("phone")
     await d.ratelimits.create_index([("key", 1), ("at", -1)])
     try:  # MongoDB Atlas expires these automatically; other engines fall back to cleanup in rate_limit()
         await d.ratelimits.create_index("at", name="ratelimits_ttl", expireAfterSeconds=86400)
         await d.otps.create_index("expires_at", name="otps_ttl", expireAfterSeconds=0)
         await d.otp_attempts.create_index("at", name="otp_attempts_ttl", expireAfterSeconds=86400)
+        await d.password_resets.create_index("expires_at", name="password_resets_ttl", expireAfterSeconds=86400)   # kept a day, then gone
     except Exception:
         pass
     await d.events.create_index([("type", 1), ("at", -1)])

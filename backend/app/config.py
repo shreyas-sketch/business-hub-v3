@@ -214,6 +214,11 @@ class Settings:
     email_inbound_max_mb: int = _int("EMAIL_INBOUND_MAX_MB", 30)              # larger emails are skipped (SES itself takes up to 40 MB)
     proposals_per_owner_per_day: int = _int("PROPOSALS_PER_OWNER_PER_DAY", 100)
     emails_per_owner_per_day: int = _int("EMAILS_PER_OWNER_PER_DAY", 300)
+    # OwnerDesk's own email to its users (the password reset link), sent through Resend. Customers' email stays on SES above.
+    resend_api_key: str = os.getenv("RESEND_API_KEY", "")
+    resend_api_base: str = os.getenv("RESEND_API_BASE", "https://api.resend.com").rstrip("/")
+    resend_from: str = os.getenv("RESEND_FROM", "")       # e.g. OwnerDesk <no-reply@mail.employz.ai>; a domain verified in Resend
+    password_reset_minutes: int = _int("PASSWORD_RESET_MINUTES", 30)
     upload_max_mb: int = _int("UPLOAD_MAX_MB", 10)
     compliance_reminder_days: tuple = tuple(int(d) for d in os.getenv("COMPLIANCE_REMINDER_DAYS", "30,7,1,0").split(",") if d.strip().isdigit())
     cashflow_alert_days: int = _int("CASHFLOW_ALERT_DAYS", 10)
