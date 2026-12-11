@@ -171,6 +171,72 @@ function EventDay({ e, reload }) {
   );
 }
 
+/* After a one-day event: attendees who finished all six engines keep OwnerDesk for 7 more days, everyone else until midnight
+   on the event day. Saved once, it applies by itself at the time set here and again at 23:45 for late finishers
+   (backend/app/event_window.py). The list shows who would get what if it ran now. */
+const WSTATE = { off: ["Not scheduled", "off"], scheduled: ["Scheduled", "warn"], applying: ["Applying", "warn"], applied: ["Applied · evening pass at 23:45", "on"],
+  final: ["Evening pass running", "warn"], done: ["Done", "on"] };
+const fmt = (iso) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+function AfterEvent({ e }) {
+  const { toast } = useHub();
+  const [d, reload] = useLoad(`/admin/event/${e.code}/window`);
+  const [f, setF] = useState(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { if (d && !f) setF({ day: d.window.day, time: d.window.time || "18:30" }); }, [d, f]);
+  if (!d || !f) return <div className="panel"><Loading /></div>;
+  const w = d.window, p = d.preview, c = p.counts;
+  const st = WSTATE[w.state] || [w.state, "off"];
+  const save = async (on) => {
+    await api(`/admin/event/${e.code}/window`, { method: "PUT", body: { on, day: f.day, time: f.time, finisher_days: w.finisher_days } });
+    toast(on ? `Scheduled for ${f.day} at ${f.time}` : "Switched off"); reload();
+  };
+  return (
+    <div className="panel stack">
+      <div className="row between" style={{ flexWrap: "wrap" }}>
+        <div className="stack" style={{ gap: 4 }}>
+          <span className="label">After the event · how long attendees keep OwnerDesk</span>
+          <span className="small muted">Finished all six engines: {w.finisher_days} more days (until {fmt(p.finished_until)}). Everyone else: until midnight on the event day ({fmt(p.left_early_until)}). Paying members aren't touched; nobody's work is deleted.</span>
+        </div>
+        <Pill kind={st[1]}>{st[0]}</Pill>
+      </div>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <Field label="Event day"><input className="input" type="date" value={f.day} onChange={(x) => setF({ ...f, day: x.target.value })} /></Field>
+        <Field label="Apply at (India time)"><input className="input" type="time" value={f.time} onChange={(x) => setF({ ...f, time: x.target.value })} /></Field>
+        <Busy className="btn sm primary" onError={setErr} disabled={!f.day || !f.time} run={() => save(true)}>{w.on ? "Save" : "Schedule"}</Busy>
+        {w.on && <Busy className="btn sm ghost" onError={setErr} run={() => save(false)}>Switch off</Busy>}
+        <Busy className="btn sm ghost" onError={setErr} run={async () => {
+          if (!window.confirm(`Apply now? ${c.finished} finished attendee(s) keep OwnerDesk for ${w.finisher_days} more days; ${c.left_early} other(s) keep it until midnight on ${f.day}.`)) return;
+          const r = await api(`/admin/event/${e.code}/window/apply`, { method: "POST", body: { day: f.day } });
+          toast(`Applied: ${r.counts.finished} finished, ${r.counts.left_early} until midnight`); reload();
+        }}>Apply now</Busy>
+      </div>
+      <FormError msg={err} />
+      <span className="small muted">
+        If it ran now: <b>{c.finished}</b> finished · <b>{c.left_early}</b> until midnight · {c.paid} paying (not touched).
+        {w.applied_at && <> Last applied {ago(w.applied_at)}{w.counts ? ` (${w.counts.finished} finished, ${w.counts.left_early} until midnight)` : ""}.</>}
+        {" "}<button className="btn sm ghost" onClick={reload}>Refresh</button>
+      </span>
+      {p.rows.length > 0 && (
+        <div style={{ overflowX: "auto", maxHeight: 420 }}>
+          <table className="t cards">
+            <thead><tr><th>Attendee</th>{Object.entries(d.engines).map(([k, l]) => <th key={k}>{l}</th>)}<th>Keeps OwnerDesk until</th></tr></thead>
+            <tbody>
+              {p.rows.map((r) => (
+                <tr key={r.id}>
+                  <td data-l="Attendee">{r.name || "No name"} <span className="small muted mono">··{r.phone_ends}</span></td>
+                  {Object.keys(d.engines).map((k) => <td key={k} data-l={d.engines[k]}>{r.engines[k] ? "✓" : "—"}</td>)}
+                  <td data-l="Until">{r.finished ? <Pill kind="on">{fmt(r.until)}</Pill> : fmt(r.until)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Live({ code }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState("");
@@ -273,6 +339,7 @@ export default function AdminEvent() {
           )}
           {e && <ThreeDay key={e.code + (e.threeday_until || "")} e={e} reload={reload} />}
           {e && <EventDay e={e} reload={reload} />}
+          {e && <AfterEvent key={e.code} e={e} />}
           {e && (
             <>
               <div className="tabs">{[["live", "Live numbers"], ["runs", "Packs"]].map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
