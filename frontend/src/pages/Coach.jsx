@@ -14,10 +14,15 @@ export function CoachClients() {
   const [search, setSearch] = useState("");
   const [paid, setPaid] = useState("");
   const [cohort, setCohort] = useState("");
+  const [eventDone, setEventDone] = useState("");
   const params = new URLSearchParams({ ...(search && { q: search }), ...(paid && { paid }), ...(cohort && { cohort }) }).toString();
   const [d, reload] = useLoad(`/coach/clients${params ? `?${params}` : ""}`);
   const admin = me.user.level === "admin" || me.user.level === "superadmin";
-  const list = d?.clients || [];
+  const all = d?.clients || [];
+  // the one-day event: who did every hands-on activity (for the X-Ray after the event), worked out on the loaded list
+  const list = eventDone === "all" ? all.filter((c) => c.event && c.event.done === c.event.total)
+    : eventDone === "engines" ? all.filter((c) => c.event?.finished)
+    : eventDone === "not" ? all.filter((c) => c.event && c.event.done < c.event.total) : all;
   const [others, setOthers] = useState(null);
   const { toast } = useHub();
   const findOthers = React.useCallback(async (q) => {
@@ -46,18 +51,24 @@ export function CoachClients() {
             {d.cohorts.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         )}
+        <select className="select" style={{ width: "auto" }} value={eventDone} onChange={(e) => setEventDone(e.target.value)} aria-label="Event activities">
+          <option value="">Any event activities</option>
+          <option value="all">Did every event activity</option>
+          <option value="engines">Finished all six engines</option>
+          <option value="not">Missed an event activity</option>
+        </select>
         {list.length > 0 && (
-          <a className="btn sm primary" href={`/api/coach/xrays.zip${params ? `?${params}` : ""}`} download
+          <a className="btn sm primary" href={`/api/coach/xrays.zip${params || eventDone ? `?${[params, eventDone && `event=${eventDone}`].filter(Boolean).join("&")}` : ""}`} download
             title="An X-Ray PDF for each client in this list (at most 100). New ones are written by AI, so a big batch takes a minute or two.">
             Download X-Rays for this list ({Math.min(list.length, 100)})
           </a>
         )}
       </div>
       {!d ? <Loading /> : !list.length ? (
-        <Empty>{search || paid || cohort ? "No client matches this list." : admin ? "No business owners yet." : "No clients are assigned to you yet. The OwnerDesk team assigns clients one by one or a whole event batch."}</Empty>
+        <Empty>{search || paid || cohort || eventDone ? "No client matches this list." : admin ? "No business owners yet." : "No clients are assigned to you yet. The OwnerDesk team assigns clients one by one or a whole event batch."}</Empty>
       ) : (
         <table className="t cards">
-          <thead><tr><th>Business</th><th>Membership</th><th>Industry</th><th>Templates</th><th>Setup</th><th>Last seen</th><th /></tr></thead>
+          <thead><tr><th>Business</th><th>Membership</th><th>Industry</th><th>Templates</th><th>Event</th><th>Setup</th><th>Last seen</th><th /></tr></thead>
           <tbody>{list.map((c) => (
             <tr key={c.id}>
               <td><Link to={`/coach/clients/${c.id}`}><b>{c.business || c.name || localPhone(c.phone)}</b></Link>
@@ -65,6 +76,8 @@ export function CoachClients() {
               <td data-l="Membership">{c.paid ? <Pill kind="on">Paid</Pill> : <Pill kind="warn">Didn't pay</Pill>}</td>
               <td data-l="Industry" className="small">{c.industry || <span className="muted">Not picked</span>}</td>
               <td data-l="Templates">{!c.industry ? <Pill kind="warn">Pick the industry</Pill> : <Pill kind="on">{c.templates_used} used</Pill>}</td>
+              <td data-l="Event" className="small">{c.event ? <Pill kind={c.event.done === c.event.total ? "on" : c.event.done ? "warn" : "off"}>{c.event.done} of {c.event.total}</Pill> : null}
+                {c.event?.finished && <div className="muted">All six engines</div>}</td>
               <td data-l="Setup" className="small">{c.signup_form ? <Pill kind="on">Sign-up form filled</Pill> : <Pill kind="warn">No sign-up form</Pill>}
                 {c.blueprint && <> {c.blueprint === "draft" ? <Pill kind="warn">Blueprint: draft</Pill> : <Pill kind="on">Blueprint {c.blueprint}</Pill>}</>}
                 {c.blueprint_standard && <span className="muted"> · standard text used</span>}
@@ -324,6 +337,31 @@ function XRay({ id }) {
   );
 }
 
+/** The one-day event's hands-on activities (numbered as on the event checklist): done or not, and what they built.
+    Coaches write the X-Ray for attendees who did every one. */
+function EventChecklist({ e }) {
+  return (
+    <div className="panel">
+      <div className="row between" style={{ flexWrap: "wrap" }}>
+        <span className="label">Event activities{e.cohort ? ` · batch ${e.cohort}` : ""}</span>
+        <span className="row" style={{ gap: 6 }}>
+          <Pill kind={e.done === e.total ? "on" : e.done ? "warn" : "off"}>{e.done} of {e.total} done</Pill>
+          {e.finished ? <Pill kind="on">All six engines</Pill> : <Pill kind="off">Not all six engines</Pill>}
+        </span>
+      </div>
+      <table className="t cards">
+        <tbody>{e.items.map((x) => (
+          <tr key={x.n}>
+            <td style={{ width: 36 }} className="mono small muted">{x.n}</td>
+            <td><b>{x.label}</b>{x.built && <div className="small muted" style={{ wordBreak: "break-word" }}>{x.built}</div>}</td>
+            <td data-l="Done" style={{ width: 90 }}>{x.done ? <Pill kind="on">Done</Pill> : <Pill kind="warn">Not yet</Pill>}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
 /** What the client did in OwnerDesk, newest first. */
 function Activity({ id }) {
   const [a, setA] = useState(null);
@@ -373,6 +411,8 @@ export function CoachClient() {
         <div className="tp-stats">{d.progress.map((p) => <div key={p.label}><span className="small muted">{p.label}</span><b>{p.value}</b></div>)}</div>
         <p className="small muted">Open their hub to see the details: customers, chats, invoices, money owed and everything else.</p>
       </div>
+
+      {d.event && <EventChecklist e={d.event} />}
 
       <Blueprint id={c.id} hasForm={c.signup_form} />
 
