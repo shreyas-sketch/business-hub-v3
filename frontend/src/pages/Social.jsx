@@ -112,12 +112,12 @@ export default function Social() {
   const [err, setErr] = useState("");
   useEffect(() => { if (loaded) setD(loaded); }, [loaded]);
   const head = { kicker: "Brand · Social media", id: "BR-02", pillar: "Brand",
-    title: <>A week of posts, <em>ready</em>.</>,
+    title: <>A month of posts, <em>ready</em>.</>,
     sub: "Each post is an image in your colours and fonts, and a caption. Copy the caption, download the image, post it, then mark it posted." };
   if (!d) return <Sheet {...head}>{loadErr ? <LoadError err={loadErr} /> : <Loading />}</Sheet>;
   const canManage = canAct(me, "manager");
-  const write = async () => {
-    const r = await api("/social-media/write", { method: "POST" });
+  const write = async (month) => {
+    const r = await api(month ? "/social-media/write-month" : "/social-media/write", { method: "POST" });
     refresh();   // the token it used shows in the sidebar straight away
     setD(r);
     toast(r.images_made < r.made ? `${r.made} posts written — ${r.images_made} with images (this month's images ran out)` : `${r.made} new posts ready`);
@@ -134,8 +134,9 @@ export default function Social() {
       )}
       {d.has_profile && canManage && (
         <div className="row">
-          <Busy className="btn ai" onError={setErr} run={write}>Write 7 new posts</Busy>
-          <span className="small muted">Uses {d.tokens_to_write} AI token, and 1 image for each post while images are left.</span>
+          <Busy className="btn ai" onError={setErr} run={() => write(true)}>Write 30 posts</Busy>
+          <Busy className="btn ghost" onError={setErr} run={() => write(false)}>Write 7 new posts</Busy>
+          <span className="small muted">Each uses {d.tokens_to_write} AI token, and 1 image for each post while images are left. 30 posts take about a minute.</span>
         </div>
       )}
       <FormError msg={err} />

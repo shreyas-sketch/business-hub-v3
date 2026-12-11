@@ -123,6 +123,39 @@ JSON only: {{"headline": "max 12 words", "subheadline": "one line", "sections": 
 "points": ["short point"]}}], "proof": ["line"], "cta": "one line asking them to get in touch, no contact details"}}""", mock, 2600)
 
 
+async def social_batch(ctx: dict, festivals: list[dict], n: int, focus: str, angle: str):
+    """One part of "Write 30 posts": n posts on one angle (offers, proof, tips, questions), so four of these at once
+    don't repeat each other. Same rules and shape as social_week."""
+    p = ctx["profile"]
+    msgs = ctx.get("messages") or {}
+
+    def mock():
+        offers = _offers(p) or [_v(p, "industry", "what we do")]
+        posts = []
+        for i in range(n):
+            o = offers[i % len(offers)]
+            posts.append({"headline": f"{angle.capitalize()} {i + 1}: {o}"[:80], "body": f"{p.get('name', '')} in {_v(p, 'city', '')}: {focus.split(':')[0]}.",
+                          "cta": "Message us", "caption": f"{o} — {p.get('name', '')}. Message us on WhatsApp to know more.", "festival": ""})
+        return {"posts": posts}
+
+    fest = "\n".join(f"- {f['date']}: {f['name']}" for f in festivals) or "(none: leave festival empty)"
+    voice = (msgs.get("social") or {}).get("instagram", "")
+    return await complete(RULES + "\nYou write social media posts for the owner, ready to post.", f"""{profile_text(p)}
+Their Instagram bio, for the voice: {voice}
+
+{sources_text(ctx)}
+
+Write {n} different posts, all about one thing: {focus}.
+Other posts this month cover the rest, so stay on this. No two of your posts may share a headline or make the same point.
+Each post becomes a square image (headline, a short line, a button) plus a caption.
+Festivals and occasions this month (write one festival post for each, and set "festival" to its name):
+{fest}
+Rules: only facts from the profile and their website; no prices unless copied exactly from the profile; never copy a competitor;
+no web addresses, emails or phone numbers; no hashtags spam (at most 3 at the end of the caption).
+JSON only: {{"posts": [{{"headline": "max 8 words", "body": "max 25 words", "cta": "max 4 words", "caption": "2-4 short lines",
+"festival": "festival name or empty"}}]}}""", mock, 3000)
+
+
 async def social_week(ctx: dict, festivals: list[dict]):
     p = ctx["profile"]
     msgs = ctx.get("messages") or {}
