@@ -18,6 +18,8 @@ sm_posts {_id, owner_id, month, n, source starter|ai, template social_square|off
 sm_usage {_id: "{ws}:{YYYY-MM}", owner_id, month, used}       images drawn this month
 sm_state {_id: ws, starter_at}                                the 7 starter posts were made (once)
 """
+import asyncio
+import logging
 import re
 from datetime import date, timedelta
 
@@ -32,11 +34,12 @@ from ..ai import v23_sales_tasks as t
 from ..competitor_watch import has_contact
 from ..context import Ctx, feature
 from ..db import db, now
-from ..services import new_id, run_ai, track
+from ..services import new_id, note_ai_failure, refund_run, run_ai, spend_run, track
 from . import social
 from .brandkit import _kit, _logo
 from .hub import profile_of
 
+log = logging.getLogger("socialmedia")
 router = APIRouter(prefix="/api/social-media")
 read_ctx = feature("social_media")
 write_ctx = feature("social_media", "manager")
@@ -86,8 +89,9 @@ async def _draw(ws: str, post: dict) -> bytes:
     b = await db().businesses.find_one({"owner_id": ws}) or {}
     site = await db().sites.find_one({"owner_id": ws}, {"accent": 1}) or {}
     design = kit.get("design") or bk.default_design(b.get("name", ""), site.get("accent"))
-    img = designs.render(post["template"], post["fields"], design, b, await _logo({**kit, "_id": ws}))
-    return designs.png(img)
+    logo = await _logo({**kit, "_id": ws})
+    # drawn in a thread: a whole event room making 30 images each must not hold up everyone else's requests
+    return await asyncio.to_thread(lambda: designs.png(designs.render(post["template"], post["fields"], design, b, logo)))
 
 
 async def make_image(owner: dict, post: dict) -> dict:
@@ -321,7 +325,7 @@ async def remove(post_id: str, ctx: Ctx = Depends(write_ctx)):
     return await view(ctx)
 
 
-def shape_week(raw: dict, ctx: dict, fests: list[dict]) -> list[dict]:
+def shape_week(raw: dict, ctx: dict, fests: list[dict], limit: int = 7, at_least: int = 4) -> list[dict]:
     p = ctx.get("profile") or {}
     allowed, own_phone, comp = gc.owner_amounts(p), p.get("whatsapp", ""), ctx.get("competitor_shingles") or set()
     names = {f["name"].lower(): f["name"] for f in fests}
@@ -329,7 +333,7 @@ def shape_week(raw: dict, ctx: dict, fests: list[dict]) -> list[dict]:
     def ok(s: str) -> bool:
         return not has_contact(s, own_phone) and not gc.has_foreign_amount(s, allowed) and not gc.copies(s, comp)
     out = []
-    for x in (raw.get("posts") or [])[:7] if isinstance(raw, dict) else []:
+    for x in (raw.get("posts") or [])[:limit] if isinstance(raw, dict) else []:
         if not isinstance(x, dict):
             continue
         head, body, cta = (re.sub(r"\s+", " ", str(x.get(k) or "")).strip() for k in ("headline", "body", "cta"))
@@ -342,9 +346,66 @@ def shape_week(raw: dict, ctx: dict, fests: list[dict]) -> list[dict]:
             out.append({"template": "festival", "fields": {"greeting": f"Happy {fest}", "message": body or head}, "caption": caption})
         else:
             out.append({"template": "social_square", "fields": {"headline": head, "body": body, "cta": cta or "Message us"}, "caption": caption})
-    if len(out) < 4:
+    if len(out) < at_least:
         raise ValueError("too few usable posts")
     return out
+
+
+# "Write 30 posts": four AI calls at once, each on its own angle so the month doesn't repeat itself. (posts, angle, what it's about)
+MONTH_BATCHES = [
+    (8, "offer", "their offers and services: what each one is, who it is for and what the customer gets"),
+    (8, "why us", "why customers choose them: their strengths, their way of working and the proof in their profile"),
+    (7, "tip", "useful tips from their line of work that their customers would save or share, each ending with a soft invitation"),
+    (7, "question", "the questions customers ask before buying, answered plainly, and who they help; plus the festivals listed"),
+]
+MONTH_AT_LEAST = 7      # fewer usable posts than this and the token is given back
+
+
+@router.post("/write-month")
+async def write_month(ctx: Ctx = Depends(write_ctx)):
+    """30 new posts with AI for one token (the event's "Brand Kit + 30 posts"). The four parts are written at the same time;
+    a part that fails is left out rather than failing the rest. Their images are drawn while this month's images last."""
+    await profile_of(ctx.ws)
+    g = await gc.gather(ctx.ws)
+    today = rhythm.today_ist()
+    fests = [f for f in festivals.upcoming(today, 6) if date.fromisoformat(f["date"]) <= today + timedelta(days=30)]
+    run = await spend_run(ctx.owner, "social_month")
+    try:
+        results = await asyncio.gather(*[t.social_batch(g, fests if angle == "question" else [], n, focus, angle)
+                                         for n, angle, focus in MONTH_BATCHES], return_exceptions=True)
+    except BaseException:
+        await refund_run(run)
+        raise
+    posts, seen, models, tokens_in, tokens_out, cost = [], set(), set(), 0, 0, 0.0
+    from ..ai.provider import cost_inr
+    for (n, angle, _), r in zip(MONTH_BATCHES, results):
+        if isinstance(r, BaseException):
+            log.warning("social month: the %s part failed: %s", angle, str(r)[:200])
+            await note_ai_failure("social_month", r if isinstance(r, Exception) else Exception(str(r)))
+            continue
+        raw, usage = r
+        if usage:
+            models.add(usage.model)
+            tokens_in, tokens_out, cost = tokens_in + usage.input_tokens, tokens_out + usage.output_tokens, cost + cost_inr(usage)
+        try:
+            part = shape_week(raw, g, fests if angle == "question" else [], limit=n, at_least=1)
+        except ValueError:
+            continue
+        for x in part:
+            key = re.sub(r"\W+", " ", (x["fields"].get("headline") or x["fields"].get("greeting") or "")).strip().lower()
+            if key and key not in seen:      # never the same headline twice across the four parts
+                seen.add(key)
+                posts.append(x)
+    if len(posts) < MONTH_AT_LEAST:
+        await refund_run(run)
+        raise HTTPException(502, "The AI couldn't write the posts just now. Your token was not used — please try again in a minute.")
+    await db().runs.update_one({"_id": run["_id"]}, {"$set": {"status": "done", "model": ",".join(sorted(models)), "input_tokens": tokens_in,
+                                                              "output_tokens": tokens_out, "cost_inr": cost}})
+    await track("run", ctx.ws, kind="social_month")
+    docs = await _insert(ctx.ws, posts[:30], "ai", ctx.actor)
+    made = await _draw_while_left(ctx.owner, docs)
+    await track("social_month", ctx.ws, posts=len(docs), images=made)
+    return {**await view(ctx), "made": len(docs), "images_made": made}
 
 
 @router.post("/write")
