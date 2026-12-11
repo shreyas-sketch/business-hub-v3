@@ -139,7 +139,7 @@ async def test_contacts_follow_up_reminder_activities_companies_and_delete(clien
     # the reminder runs on the day: a notice in the hub, nothing sent to the customer
     await scheduler.run_due_jobs(now() + timedelta(days=2))
     assert (await db().agent_jobs.find_one({"_id": job["_id"]}))["status"] == "done"
-    assert await db().notices.find_one({"user_id": uid, "text": "Follow up today: Neha Joshi — Send the catalogue"})
+    assert await db().notices.find_one({"user_id": uid, "text": "Your business just reminded you: follow up today with Neha Joshi — Send the catalogue"})
     assert await db().approvals.count_documents({}) == 0
     # follow-ups list, a logged call, companies grouped
     fu = (await c.get("/api/crm/followups")).json()

@@ -23,8 +23,12 @@ pipelines        {_id: ws, answers {...}, stages [{id, name, ff, hint}], lost_re
                   ONE pipeline per business. Until the owner builds it, the board shows the 5 Football Field stages.
 
 Follow-up reminders: setting a follow-up date on a contact or a deal schedules one agent job ("crm_followup") for 10:00
-India time that day; it leaves a notice in the hub and sends the same line to the owner's WhatsApp from the hub's number
-(the owner-alert template). No customer is ever messaged by it. The in-hub list of follow-ups due is always there too.
+India time that day. A date of today (or earlier) runs about a minute after it's saved, so an owner sees it arrive while
+they're still in the hub (at a live event too), though never before 08:00. It leaves a notice in the hub and sends the
+same line to the owner's WhatsApp from the hub's number (the owner-alert template, owner_alert.py). Reminders of one
+owner that fall due within a few minutes of each other go as ONE message ("follow up today with 5 enquiries…"), so a
+room adding five deals each gets five reminders in one WhatsApp, not five. No customer is ever messaged by it. The
+in-hub list of follow-ups due is always there too.
 """
 import logging
 import re
@@ -288,6 +292,21 @@ def _remind_at(day_iso: str) -> datetime:
     return datetime(d.year, d.month, d.day, 10, 0, tzinfo=IST).astimezone(timezone.utc)
 
 
+TODAY_DELAY = timedelta(seconds=60)      # a date of today: long enough for the next few deals to join the same message
+EARLIEST_HOUR = 8                         # …but never before 08:00 India time
+COMBINE_AHEAD = timedelta(minutes=3)      # reminders due this soon after the one running go in the same message
+COMBINE_MAX = 30
+
+
+def _run_at(day_iso: str) -> datetime:
+    d = date.fromisoformat(day_iso)
+    t = today_ist()
+    if d > t:
+        return _remind_at(day_iso)
+    earliest = datetime(t.year, t.month, t.day, EARLIEST_HOUR, 0, tzinfo=IST).astimezone(timezone.utc)
+    return max(now() + TODAY_DELAY, earliest)
+
+
 async def set_reminder(ws: str, kind: str, target_id: str, day_iso: str | None) -> None:
     """kind: contact | deal. One job per target; a new date moves it, no date cancels it."""
     from .agents import jobs
@@ -295,41 +314,69 @@ async def set_reminder(ws: str, kind: str, target_id: str, day_iso: str | None) 
     if not day_iso:
         await jobs.cancel({"_id": job_id}, "Follow-up date removed")
         return
-    run_at = max(_remind_at(day_iso), now())
-    payload = {"kind": kind, "id": target_id, "on": day_iso}
-    moved = await db().agent_jobs.update_one({"_id": job_id, "status": "scheduled"}, {"$set": {"run_at": run_at, "payload": payload}})
-    if not moved.matched_count:
-        done = await db().agent_jobs.find_one({"_id": job_id}, {"status": 1})
-        if done and done.get("status") != "cancelled":
-            await db().agent_jobs.delete_one({"_id": job_id, "status": {"$ne": "scheduled"}})   # last time's reminder already ran
-        await jobs.schedule(ws, "crm_followup", run_at, payload, job_id=job_id)
+    await jobs.reschedule(ws, "crm_followup", job_id, _run_at(day_iso), {"kind": kind, "id": target_id, "on": day_iso})
 
 
-async def _reminder_runner(owner: dict, run: dict):
-    from .agents.catalog import Skip
-    job = run.get("job") or {}
-    p = job.get("payload") or {}
-    ws = owner["_id"]
+async def _reminder_line(ws: str, p: dict) -> dict | None:
+    """What one reminder is about, or None when the date was changed or the deal closed since it was set."""
     if p.get("kind") == "deal":
         doc = await db().leads.find_one({"_id": p.get("id"), "owner_id": ws})
         if not doc or doc.get("follow_up_on") != p.get("on") or doc.get("status") not in OPEN:
-            raise Skip("The follow-up was changed or the deal is closed.")
-        text = f"Follow up today: {doc.get('name') or 'a deal'}" + (f" — {doc['follow_up_note']}" if doc.get("follow_up_note") else "")
-    else:
-        doc = await db().contacts.find_one({"_id": p.get("id"), "ws": ws})
-        if not doc or doc.get("follow_up_on") != p.get("on"):
-            raise Skip("The follow-up was changed.")
-        text = f"Follow up today: {doc.get('name') or 'a contact'}" + (f" — {doc['follow_up_note']}" if doc.get("follow_up_note") else "")
-    await notify(ws, text[:300])
-    # The same line to the owner's own WhatsApp, from the hub's number on the owner-alert template (never to the customer).
-    from .config import settings
-    from .messaging import whatsapp_template
-    sent = {"sent": False}
-    if owner.get("phone"):
-        b = await db().businesses.find_one({"owner_id": ws}, {"name": 1}) or {}
-        sent = await whatsapp_template(owner["phone"], settings.aisensy_owner_alert_campaign, owner.get("name", ""),
-                                       [b.get("name") or "your business", text[:900]], "crm_followup")
-    return text[:200] + ("" if sent.get("sent") else " (Shown in the hub; WhatsApp isn't set up.)")
+            return None
+        return {"kind": "deal", "name": doc.get("name") or "a deal", "value": float(doc.get("value") or 0),
+                "note": (doc.get("follow_up_note") or "").strip()}
+    doc = await db().contacts.find_one({"_id": p.get("id"), "ws": ws})
+    if not doc or doc.get("follow_up_on") != p.get("on"):
+        return None
+    return {"kind": "contact", "name": doc.get("name") or "a contact", "value": 0.0, "note": (doc.get("follow_up_note") or "").strip()}
+
+
+def reminder_text(lines: list[dict]) -> str:
+    from .routers.desk import rupees
+
+    def one(x: dict, note_in_brackets: bool) -> str:
+        s = x["name"] + (f" ({rupees(x['value'])})" if x["value"] else "")
+        if x["note"]:
+            s += f" ({x['note']})" if note_in_brackets else f" — {x['note']}"
+        return s
+    head = "Your business just reminded you: follow up today with "
+    if len(lines) == 1:
+        return head + one(lines[0], False)
+    worth = sum(x["value"] for x in lines)
+    what = "enquiries" if all(x["kind"] == "deal" for x in lines) else "people"
+    return (head + f"{len(lines)} {what}" + (f" worth {rupees(worth)}" if worth else "") + ": "
+            + "; ".join(one(x, True) for x in lines))
+
+
+async def _reminder_runner(owner: dict, run: dict):
+    from . import owner_alert
+    from .agents.catalog import Skip
+    job = run.get("job") or {}
+    ws = owner["_id"]
+    mine = await _reminder_line(ws, job.get("payload") or {})
+    jid = job.get("_id")
+    lines = [mine] if mine else []
+    if jid:
+        # Take this reminder for this run (another run may already have sent it together with its own) …
+        took = await db().agent_jobs.update_one({"_id": jid, "taken_by": {"$in": [None, jid]}}, {"$set": {"taken_by": jid}})
+        if not took.matched_count:
+            raise Skip("Sent together with another follow-up reminder.")
+        # … and the owner's other reminders due in the next few minutes, so they arrive as one message.
+        until = run["at"] + COMBINE_AHEAD
+        async for o in db().agent_jobs.find({"ws": ws, "agent": "crm_followup", "status": "scheduled", "taken_by": None,
+                                             "run_at": {"$lte": until}, "_id": {"$ne": jid}}).sort("run_at", 1).limit(COMBINE_MAX):
+            await db().agent_jobs.update_one({"_id": o["_id"], "status": "scheduled", "taken_by": None},
+                                             {"$set": {"taken_by": jid, "status": "done", "finished_at": run["at"],
+                                                       "note": "Sent together with another follow-up reminder."}})
+        async for o in db().agent_jobs.find({"ws": ws, "agent": "crm_followup", "taken_by": jid, "_id": {"$ne": jid}}).sort("run_at", 1):
+            line = await _reminder_line(ws, o.get("payload") or {})
+            if line:
+                lines.append(line)
+    if not lines:
+        raise Skip("The follow-up was changed or the deal is closed.")
+    text = reminder_text(lines)
+    how = await owner_alert.deliver(owner, text, "crm_followup", job or None)
+    return f"{text[:200]} ({how})"
 
 
 def register_agent() -> None:

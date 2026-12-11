@@ -212,6 +212,33 @@ async def stop(ws: str, due_id: str, reason: str) -> bool:
     return bool(r.modified_count)
 
 
+OWNER_LIST_MAX = 5
+
+
+async def owner_summary(ws: str, t: date) -> str | None:
+    """The owner's own reminder when payment reminders are switched on: what's unpaid, oldest first. None if nothing is."""
+    dues = [d async for d in db().dues.find({"ws": ws, "status": "due"}).sort("due_date", 1).limit(500)]
+    if not dues:
+        return None
+    today = t.isoformat()
+    total = sum(int(d.get("amount") or 0) for d in dues)
+
+    def when(d: dict) -> str:
+        day = d.get("due_date") or ""
+        if day and day < today:
+            n = (t - date.fromisoformat(day)).days
+            return f"{n} day{'s' if n != 1 else ''} overdue"
+        return "due today" if day == today else (f"due {pretty(day)}" if day else "no due date")
+    items = [f"{d.get('customer') or 'A customer'} {inr(int(d.get('amount') or 0))} ({when(d)})" for d in dues[:OWNER_LIST_MAX]]
+    more = len(dues) - len(items)
+    no_email = sum(1 for d in dues if not (d.get("email") or "").strip())
+    n = len(dues)
+    return (f"Your business just reminded you: {n} unpaid invoice{'s' if n != 1 else ''}, {inr(total)} owed. " + "; ".join(items)
+            + (f"; and {more} more" if more else "") + ". Payment reminders are on: customers get a polite reminder before the "
+            "due date, on the day and after it"
+            + (f" ({no_email} without an email address won't, so remind them yourself from Money owed)" if no_email else "") + ".")
+
+
 async def week_line(ws: str) -> str | None:
     """For the morning digest: 'Reminders sent this week: 12 · ₹1.8 L collected after a reminder'."""
     since = now() - timedelta(days=7)
