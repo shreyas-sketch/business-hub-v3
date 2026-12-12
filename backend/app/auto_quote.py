@@ -4,10 +4,13 @@ Draft quotations for inquiries, and invoices when the customer says yes (both sw
 Draft quotations ("auto_quote", on every new inquiry):
   every real inquiry (a phone number or email, a message of a few words, not a repeat of one already drafted for that
   customer this week) gets a DRAFT quotation in the background, from what the customer asked for and the business's own
-  price list (Business Brain offers, Company Brain documents, the owner's past invoices). It's never sent on its own: the
+  price list (Business Brain offers, Company Brain documents, and the prices on the owner's own past quotations and invoices,
+  past_prices). It's never sent on its own: the
   owner checks the prices on the Quotations page (or the opportunity) and sends it with one tap. Each draft is one AI run, at
   most DAILY_CAP a day per business. The inquiry is written by a stranger, so a price is only ever one that appears in the
-  owner's own profile or documents; anything else is left at 0 for the owner to fill in.
+  owner's own profile, documents or past quotations; anything else is left at 0 for the owner to fill in. "₹1.8 lakh" in
+  the profile counts as 180000 (text.amounts_in). A line the AI left at 0 whose name is exactly one of those products takes
+  that price (fill_known).
   Every inquiry says what happened to its quotation (leads.auto_quote, shown on Invoicing, on Inquiries and in Admin → the
   owner): drafting, ready (with its number), or no draft and exactly why — so a missing quotation is never a mystery. Where
   the reason can be fixed by hand, "Make quotation" drafts it on the spot (make_draft, manual=True).
@@ -112,13 +115,57 @@ async def on_inquiry(owner: dict, lead: dict) -> bool:
 
 
 def _numbers(text: str) -> set[float]:
-    out = set()
-    for raw in re.findall(r"\d[\d,]*(?:\.\d+)?", text or ""):
-        try:
-            out.add(round(float(raw.replace(",", "")), 2))
-        except ValueError:
-            pass
-    return out
+    from .text import amounts_in
+    return set(amounts_in(text))
+
+
+PAST_QUOTES = 200     # the owner's latest quotations and invoices read for prices
+PAST_LINES = 60       # distinct products kept from them
+
+
+def _key(name: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9ऀ-ॿ]+", (name or "").lower()))
+
+
+async def past_prices(ws: str) -> list[dict]:
+    """The latest price of each product on the owner's own quotations and invoices (lines with a price), newest first."""
+    seen: dict[str, dict] = {}
+    async for q in db().quotes.find({"ws": ws, "kind": {"$in": ["quote", "invoice"]}}, {"items": 1}).sort("created_at", -1).limit(PAST_QUOTES):
+        for i in q.get("items") or []:
+            k = _key(i.get("name"))
+            try:
+                rate = round(float(i.get("rate") or 0), 2)
+            except (TypeError, ValueError):
+                continue
+            if k and rate > 0 and k not in seen:
+                try:
+                    gst = float(i.get("gst", 18))
+                except (TypeError, ValueError):
+                    gst = 18.0
+                seen[k] = {"name": str(i.get("name"))[:160], "rate": rate, "unit": str(i.get("unit") or "nos")[:20], "gst": gst}
+        if len(seen) >= PAST_LINES:
+            break
+    return list(seen.values())[:PAST_LINES]
+
+
+def past_block(rows: list[dict]) -> str:
+    if not rows:
+        return ""
+    return "PRICES ON THE OWNER'S OWN PAST QUOTATIONS AND INVOICES (latest first):\n" + "\n".join(
+        f"- {r['name']}: {r['rate']:g} per {r['unit']}, GST {r['gst']:g}%" for r in rows)
+
+
+def fill_known(items: list[dict], p: dict, past: list[dict]) -> None:
+    """A line still at 0 whose name is exactly one of the owner's products takes the owner's own price for it."""
+    from .text import first_amount
+    known = {_key(r["name"]): r["rate"] for r in reversed(past)}
+    for o in p.get("offers") or []:
+        price = first_amount(str(o.get("price") or ""))
+        if o.get("name") and price > 0:
+            known[_key(o["name"])] = price            # the Business Brain's price wins over an old quotation's
+    for i in items:
+        if not i["rate"]:
+            i["rate"] = known.get(_key(i["name"]), 0.0)
 
 
 async def draft(owner: dict, run: dict):
@@ -174,6 +221,9 @@ async def make_draft(owner: dict, lead: dict, manual: bool = False):
     own = ist.prompt_block((await db().invoice_styles.find_one({"_id": ws}) or {}).get("style"))
     if own:
         context = own + ("\n\n" + context if context else "")
+    past = await past_prices(ws)
+    if past:
+        context = past_block(past) + ("\n\n" + context if context else "")
     allowed = _numbers(profile_text(p)) | _numbers(context)     # a price must be one the owner wrote somewhere
 
     def shape(r):
@@ -207,6 +257,7 @@ async def make_draft(owner: dict, lead: dict, manual: bool = False):
     tax = await _owner_tax(ws)
     mode = gst_mode_for(tax)
     items = out["items"]
+    fill_known(items, p, past)
     if mode == "none":
         for i in items:
             i["gst"] = 0

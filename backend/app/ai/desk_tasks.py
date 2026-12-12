@@ -12,10 +12,9 @@ UNITS = ("sq ft", "sqft", "rft", "nos", "no", "pcs", "pc", "kg", "set", "sets", 
 
 
 def _num(s: str) -> float:
-    try:
-        return float(re.sub(r"[^\d.]", "", s or "") or 0)
-    except ValueError:
-        return 0.0
+    """An offer's price as rupees: "₹1.8 lakh" is 180000, not 1.8."""
+    from ..text import first_amount
+    return first_amount(s)
 
 
 def mock_items(p: dict, brief: str) -> dict:
