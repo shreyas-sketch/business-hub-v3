@@ -41,8 +41,8 @@ async def test_a_prompt_edit_changes_only_its_section_and_discard_keeps_the_page
     assert r.status_code == 200, r.text
     pv = r.json()
     assert pv["changed"] == ["about"] and set(pv["after"]) == {"about"} and pv["before"]["about"] == before["about"]
-    assert "15 years" not in pv["after"]["about"]                  # not in the Brain, so not on the page
-    assert pv["new_facts"] == ["15 years in the trade"]
+    assert "15 years" in pv["after"]["about"]                      # the owner said it: it goes on the page
+    assert pv["new_facts"] == ["15 years in the trade"]            # and is saved to the Knowledge Hub on Apply
     assert (await c.get("/api/site")).json()["content"] == before   # a preview changes nothing
     assert (await c.get("/api/site/prompt")).json()["preview"]["changed"] == ["about"]
     await c.post("/api/site/prompt/discard")
@@ -323,3 +323,36 @@ async def test_oversized_requests_are_refused_before_reading(client, monkeypatch
     monkeypatch.setattr(sitemagnets, "settings", dataclasses.replace(settings, upload_max_mb=0))    # limit: 0 + 1 MB
     r = await upload(c, title="Too big", data=PDF + b"0" * (1024 * 1024 + 10))
     assert r.status_code == 413 and await db().magnet_files.count_documents({"owner_id": uid}) == 1
+
+
+async def test_the_owners_own_number_goes_on_the_page_and_into_the_knowledge_hub_on_apply(client):
+    c, uid, site = await owner_on("9852000091", "free")
+    pv = (await c.post("/api/site/prompt", json={"instruction": "Say we have 15 years of experience in the about text"})).json()
+    assert pv["changed"] == ["about"] and "15 years" in pv["after"]["about"] and pv["new_facts"]
+    assert not (await db().businesses.find_one({"owner_id": uid})).get("proof")       # nothing saved before Apply
+    after = (await c.post("/api/site/prompt/apply")).json()["content"]
+    assert "15 years" in after["about"]
+    assert "15 years" in (await client.get(f"/s/{site['slug']}")).text
+    assert "15 years" in (await db().businesses.find_one({"owner_id": uid}))["proof"]
+    # the website already says it: saving the fact doesn't flag the website for a rewrite
+    assert not await db().brain_stale.find_one({"_id": f"{uid}:website"})
+
+
+async def test_a_number_the_ai_made_up_is_still_left_out(client, monkeypatch):
+    from app.routers import sitemagnets
+    c, uid, site = await owner_on("9852000092", "free")
+
+    async def invents(p, content, instruction):
+        return {"patch": {"about": (content.get("about") or "") + " Trusted by 4,000 families."}, "new_facts": [], "notes": []}, None
+    monkeypatch.setattr(sitemagnets.site_tasks, "site_patch", invents)
+    pv = (await c.post("/api/site/prompt", json={"instruction": "Make the about text warmer"})).json()
+    assert pv["changed"] == [] and pv["invented_left_out"] is True and pv["refunded"] is True
+
+
+async def test_typed_edits_show_on_the_page_once_saved(client):
+    c, uid, site = await owner_on("9852000093", "free")
+    got = (await c.get("/api/site")).json()
+    r = await c.put("/api/site", json={"content": {**got["content"], "headline": "Kitchens fitted in ten days flat"},
+                                        "accent": got["accent"], "slug": got["slug"], "showcase": False})
+    assert r.status_code == 200 and r.json()["content"]["headline"] == "Kitchens fitted in ten days flat"
+    assert "Kitchens fitted in ten days flat" in (await client.get(f"/s/{site['slug']}")).text

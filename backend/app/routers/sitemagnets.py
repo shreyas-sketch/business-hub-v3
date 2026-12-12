@@ -79,36 +79,40 @@ def _owner_facts(instruction: str, ai_facts: list[str], brain: str) -> list[str]
         f = re.sub(r"\s+", " ", f).strip(" ,.")
         if f and f.lower() not in brain_l and f.lower() not in (x.lower() for x in out):
             out.append(f)
-    for f in site_tasks.facts_in(instruction):
-        add(f)
+    covered = lambda nums: any(n in _numbers(x) for x in out for n in nums)  # noqa: E731
+    # the AI's wording first (it reads as a fact), kept only when its numbers are the owner's own; then the owner's phrases
     for f in ai_facts:
         nums = _numbers(f)
-        if (nums and nums <= said and not any(n in _numbers(x) for x in out for n in nums)) or (not nums and f.lower() in text_l):
+        if (nums and nums <= said and not covered(nums)) or (not nums and f.lower() in text_l):
+            add(f)
+    for f in site_tasks.facts_in(instruction):
+        if not covered(_numbers(f)):
             add(f)
     return out[:8]
 
 
 def _guard(patch: dict, content: dict, brain: str, ai_facts: list[str], instruction: str) -> tuple[dict, list[str], list[dict]]:
-    """Keeps only real sections whose numbers are all in the Brain or already on the page.
-    A section held back for a number the owner stated → that fact is offered for the Knowledge Hub.
+    """Keeps only real sections whose numbers are all in the Brain, already on the page, or in the owner's own request.
+    A number the owner stated goes on the page, and its fact is saved to the Knowledge Hub when the edit is applied.
     A section held back for a number the AI made up → left out, and the preview says so; nothing is offered."""
-    allowed = _numbers(brain) | _numbers(content)
     said = _numbers(instruction)
+    allowed = _numbers(brain) | _numbers(content) | said
     facts = _owner_facts(instruction, ai_facts, brain)
     kept, left_out = {}, []
     for key, value in patch.items():
         if key not in SiteContent.model_fields:
             continue
         unknown = _numbers(value) - allowed
-        if unknown:
-            invented = sorted(unknown - said)
-            left_out.append({"section": key, "reason": "invented" if invented else "new_fact", "numbers": invented or sorted(unknown)})
-            for n in sorted(unknown & said):   # the owner's own number: offer their words for it
-                if not any(n in _numbers(f) for f in facts):
-                    m = re.search(rf"\b{re.escape(n)}\b[^.,;!?\n]{{0,30}}", instruction)
-                    facts.append(re.sub(r"\s+", " ", m.group(0) if m else n).strip(" ,."))
+        if unknown:     # only a number the AI made up: the owner's own numbers are allowed
+            left_out.append({"section": key, "reason": "invented", "numbers": sorted(unknown)})
             continue
         kept[key] = value
+    # a number the owner stated that the Brain doesn't have yet: their words for it, saved to the Knowledge Hub on Apply
+    known = _numbers(brain) | _numbers(content)
+    for n in sorted((_numbers(kept) & said) - known):
+        if not any(n in _numbers(f) for f in facts):
+            m = re.search(rf"\b{re.escape(n)}\b[^.,;!?\n]{{0,30}}", instruction)
+            facts.append(site_tasks.PAGE_WORDS.sub("", re.sub(r"\s+", " ", m.group(0) if m else n)).strip(" ,."))
     # the patch must still make a valid page; a section that doesn't is left out
     valid = {}
     for key, value in kept.items():
@@ -196,8 +200,25 @@ async def apply_prompt(ctx: Ctx = Depends(feature("website", "owner"))):
     # an owner's edit: generated_content stays, so a Knowledge Hub refresh keeps this and shows the banner instead
     await db().sites.update_one({"_id": site["_id"]}, {"$set": {"content": content, "updated_at": now(), "updated_by": ctx.actor},
                                                        "$unset": {"prompt_preview": ""}})
+    await _save_owner_facts(ctx, pv.get("new_facts") or [])
     await track("site_prompt_applied", ctx.ws)
     return site_view(await db().sites.find_one({"_id": site["_id"]}), ctx.owner)
+
+
+async def _save_owner_facts(ctx: Ctx, facts: list[str]) -> None:
+    """The facts the owner stated in an applied edit go into the Knowledge Hub too, so every AI writer can use them. The
+    website already says them, so the change doesn't flag the website for a refresh (unless something else was waiting)."""
+    from .. import knowledge
+    from .knowledge import save_facts
+    if not facts:
+        return
+    waiting = await db().brain_stale.find_one({"_id": f"{ctx.ws}:website"}, {"_id": 1})
+    if not await save_facts(ctx.ws, facts):
+        return
+    await knowledge.propagate(ctx.owner, {"basics"})
+    if not waiting:
+        await knowledge.clear_stale(ctx.ws, "website")
+    await track("knowledge_fact", ctx.ws, source="site_prompt")
 
 
 @router.post("/api/site/prompt/discard")

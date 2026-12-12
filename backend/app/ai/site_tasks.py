@@ -24,11 +24,17 @@ FACT = re.compile(r"\b\d[\d,.]*\s*\+?\s*(?:years?|yrs?|projects?|customers?|clie
                   rf"(?:\s+(?!{STOP})[A-Za-z'’-]+){{0,6}}", re.I)
 
 
+# words about where on the page a fact goes, not part of the fact
+PAGE_WORDS = re.compile(r"\s+(?:in|on|to|into|at|under|for)\s+(?:the\s+|our\s+|my\s+)?(?:about|headline|heading|page|website|site|faq|"
+                        r"section|text|line|top|bottom|hero|title|banner)\b.*$", re.I)
+
+
 def facts_in(text: str) -> list[str]:
     """Number-bearing claims in an instruction: '15 years', '500 projects', '4.8 rating'."""
     out = []
     for m in FACT.finditer(text or ""):
         phrase = re.sub(r"\s+", " ", m.group(0)).strip(" .,")
+        phrase = PAGE_WORDS.sub("", phrase).strip(" .,")      # "12 years of experience in the about text" → "12 years of experience"
         if phrase and phrase.lower() not in (x.lower() for x in out):
             out.append(phrase)
     return out[:5]
@@ -58,7 +64,7 @@ async def site_patch(p: dict, content: dict, instruction: str):
         name = _v(p, "name", "We")
         why = _first(_v(p, "why_us", ""), "we do the job properly, on time").rstrip(".")
         brain = profile_text(p).lower()
-        known = [f for f in facts_in(instruction) if f.lower() in brain]
+        known = facts_in(instruction)     # the owner's own words (in the Brain already, or stated in this request)
         patch = {}
         for key in keys:
             if key == "about":
@@ -93,8 +99,10 @@ The owner asks: "{instruction}"
 Change ONLY the sections this request is about. Sections you may change:
 {sections}
 Return each changed section in full (for a list, the whole new list). Leave every other section out.
-Use only facts from the business profile. If the owner's request states a new fact (a number of years, projects, customers,
-an award…) that is NOT in the profile, do NOT put it on the page: list it in "new_facts" so the owner can add it first.
+Use only facts from the business profile and facts the owner states in this request (the owner's own words are true for
+their business). When the request states a fact (a number of years, projects, customers, a price, an award…) that is not in
+the profile, put it on the page as asked AND list it in "new_facts", so it is saved to their Knowledge Hub too.
+Never add a number or claim that is in neither the profile nor the request.
 If the request is about layout or colours (things you can't change), say so in "notes".
 JSON only: {{"patch": {{"section": value}}, "new_facts": ["..."], "notes": ["..."]}}""", mock, 3000)
 
