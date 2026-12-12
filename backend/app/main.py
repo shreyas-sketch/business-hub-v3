@@ -17,7 +17,7 @@ from .routers import (admin, admin_config, agents, auth, bankreader, billing, br
 from .routers import audit, brochures, crm, employz as employz_router, expenseai, inputs, keyperson, multiplier, onboarding as onboarding_admin, socialmedia, tenders
 from .routers import aiteam, callcoach, dealfill, leadbrief, prospects
 from .routers import coach as coach_router, templates as templates_router, signup_form as signup_form_router
-from . import backoffice, blueprint, templates_engine
+from . import backoffice, blueprint, templates_engine, wa_delivery
 from . import growth_core
 from .sites import rewrite_to_site, slug_from_host
 from .security import optional_user
@@ -41,7 +41,7 @@ async def lifespan(_: FastAPI):
     await ensure_indexes()
     # every module's indexes at once (one after another took several seconds on a fresh database)
     await asyncio.gather(*(module.ensure_indexes() for module in (*FEATURE_ROUTERS, *V23_ROUTERS, *V24_ROUTERS, growth_core, backoffice, templates_engine, files_store, mailer,
-                                                                  employz_import, razorpay_invoices, blueprint)
+                                                                  employz_import, razorpay_invoices, blueprint, wa_delivery)
                            if hasattr(module, "ensure_indexes")))
     await plans.load(force=True)
     if settings.env != "test" and settings.v23_auto_apply:   # the first start on v2.3 switches the hub to the OwnerDesk setup (once; tests apply it themselves)
