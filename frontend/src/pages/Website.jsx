@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, upload, waLink } from "../api.js";
 import { Busy, Copy, Field, FormError, InviteLine, Locked, Modal, Sheet, useHub, useLoad } from "../ui.jsx";
@@ -21,7 +21,7 @@ function SectionValue({ k, v }) {
 }
 
 /** Edit the page by describing the change. The AI touches only the sections the request is about; nothing changes until Apply. */
-function PromptEditor({ dirty, onApplied }) {
+function PromptEditor({ dirty, saveFirst, onApplied }) {
   const { toast } = useHub();
   const [state, reload] = useLoad("/site/prompt");
   const [text, setText] = useState("");
@@ -37,10 +37,10 @@ function PromptEditor({ dirty, onApplied }) {
         Only the sections you mention change, and only facts from your Knowledge Hub are used.</p>
       <textarea className="textarea" style={{ minHeight: 72 }} maxLength={500} value={text} placeholder="What should change on your page?"
         onChange={(e) => setText(e.target.value)} aria-label="What should change on your page?" />
-      {dirty && <span className="hint">Save your own changes first — a prompt works on the saved page.</span>}
       <FormError msg={err} />
       <div className="row">
-        <Busy className="btn primary sm ai" disabled={dirty || text.trim().length < 3} onError={setErr} run={async () => {
+        <Busy className="btn primary sm ai" disabled={text.trim().length < 3} onError={setErr} run={async () => {
+          if (dirty) await saveFirst();      // the prompt works on the saved page: the owner's typing is saved first
           show(await api("/site/prompt", { method: "POST", body: { instruction: text.trim() } }));
         }}>Show me the change</Busy>
         {state?.can_undo && !pv && (
@@ -89,7 +89,10 @@ function PromptEditor({ dirty, onApplied }) {
         </div>
       )}
 
-      {facts.length > 0 && (
+      {pv && pv.changed.length > 0 && facts.length > 0 && (
+        <p className="small muted">When you apply, {facts.length === 1 ? "this is" : "these are"} also saved to your Knowledge Hub, so every AI writer can use {facts.length === 1 ? "it" : "them"}: {facts.join("; ")}.</p>
+      )}
+      {!(pv && pv.changed.length > 0) && facts.length > 0 && (
         <div className="stack wp-facts">
           <span className="label">Add this to your Knowledge Hub?</span>
           <p className="small muted">You mentioned {facts.length === 1 ? "this" : "these"}, but your Knowledge Hub doesn't say {facts.length === 1 ? "it" : "them"} yet, so {facts.length === 1 ? "it wasn't" : "they weren't"} put on the page. Add {facts.length === 1 ? "it" : "them"} once and every AI writer in the hub can use {facts.length === 1 ? "it" : "them"} — then ask again.</p>
@@ -311,10 +314,41 @@ export default function Website() {
   const [qr, setQr] = useState(false);
   const [preview, setPreview] = useState(false);
   const [inputsOpen, setInputsOpen] = useState(false);
+  const [autoState, setAutoState] = useState("");      // "saving" | "saved" | an error to show
+  const sent = useRef(null);                          // what the last automatic save sent
 
   useEffect(() => {
-    if (site?.content) { setC(site.content); setAccent(site.accent); setSlug(site.slug); setShowcase(!!site.showcase); }
+    if (!site?.content) return;
+    // after an automatic save, keep what's on screen: the owner may have typed more while it was saving
+    const mine = sent.current && JSON.stringify(sent.current.content) === JSON.stringify(site.content);
+    if (!mine) { setC(site.content); setAccent(site.accent); setShowcase(!!site.showcase); }
+    setSlug((cur) => (mine ? cur : site.slug));
+    sent.current = null;
   }, [site]);
+
+  const live = site?.status === "live";
+  const dirty = !!(c && site?.content) && (JSON.stringify(c) !== JSON.stringify(site.content) || accent !== site.accent || showcase !== !!site.showcase);
+  const slugChanged = !!site?.slug && slug !== site.slug;
+  // A draft saves itself a moment after the owner stops typing, so nothing they write is lost. A live page changes only
+  // when they press Save (half-typed words never go public); the bar below says there are changes waiting.
+  useEffect(() => {
+    if (!dirty || live) return undefined;
+    const t = setTimeout(async () => {
+      setAutoState("saving");
+      try {
+        sent.current = { content: c };
+        await api("/site", { method: "PUT", body: { content: c, accent, slug: site.slug, showcase } });
+        await reload(); setFrame((f) => f + 1); setAutoState("saved");
+      } catch (e) { sent.current = null; setAutoState(e.message || "Couldn't save your changes. Try Save."); }
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [c, accent, showcase, dirty, live]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!dirty && !slugChanged) return undefined;
+    const warn = (e) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, slugChanged]);
   // The free guide's link, once the lead magnet is published (Action Program).
   useEffect(() => {
     if (!me.features?.lead_magnet || site?.status !== "live") { setGuideUrl(null); return; }
@@ -340,7 +374,6 @@ export default function Website() {
     );
   }
   if (!c) return null;
-  const live = site.status === "live";
   const shareText = encodeURIComponent(`Here's our website — you can send an inquiry directly: ${site.url}`);
   return (
     <Sheet kicker="Systems · Website" id="SY-01" pillar="Systems" step={2}
@@ -403,7 +436,13 @@ export default function Website() {
           actions={!live && <Busy className="btn primary sm" run={async () => { await api("/site/publish", { method: "POST" }); await reload(); await refresh(); setPreview(false); toast("Your website is live"); }}>Publish</Busy>} />
       )}
       <DomainPanel />
-      <PromptEditor dirty={JSON.stringify(c) !== JSON.stringify(site.content)} onApplied={async () => { await reload(); setFrame((f) => f + 1); }} />
+      <PromptEditor dirty={dirty} saveFirst={save} onApplied={async () => { await reload(); setFrame((f) => f + 1); }} />
+      {((live && dirty) || slugChanged) && (
+        <div className="panel row between" role="status" style={{ position: "sticky", top: 12, zIndex: 5, borderColor: "var(--amber)" }}>
+          <span className="small">{live && dirty ? "You have changes that aren't on your live website yet." : "Your new web address isn't saved yet."}</span>
+          <Busy className="btn primary sm" run={async () => { await save(); toast(live ? "Saved. Your live website is updated." : "Saved"); }}>Save changes</Busy>
+        </div>
+      )}
       <div className="grid2" style={{ alignItems: "start" }}>
         <div className="stack">
           <div className="panel">
@@ -461,7 +500,14 @@ export default function Website() {
           <InviteLine />
         </div>
         <div style={{ position: "sticky", top: 20 }}>
-          <span className="label">Preview{live ? " · live" : " · only you can see this"}</span>
+          <div className="row between">
+            <span className="label">Preview{live ? " · live" : " · only you can see this"}</span>
+            {!live && (dirty || autoState) && (
+              <span className="small muted" role="status" style={autoState && !["saving", "saved"].includes(autoState) ? { color: "var(--red, #dc3c3d)" } : undefined}>
+                {autoState === "saving" ? "Saving…" : autoState && autoState !== "saved" ? autoState : dirty ? "Saving soon…" : "All changes saved"}
+              </span>
+            )}
+          </div>
           <iframe key={frame} title="Website preview" className="preview-frame" style={{ marginTop: 10 }} src={`/s/${site.slug}?preview=1`} />
         </div>
       </div>

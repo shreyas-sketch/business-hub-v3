@@ -257,16 +257,26 @@ async def update_now(ctx: Ctx = Depends(owner_ctx)):
 async def add_fact(body: FactIn, ctx: Ctx = Depends(owner_ctx)):
     """'Add this to your Knowledge Hub?' — a fact the owner stated (e.g. while editing the website by prompt) goes into the
     Brain's proof, where every AI writer can then use it. Everything built from the Brain follows (refresh or banner)."""
-    b = await _business(ctx.ws)
-    fact = re.sub(r"\s+", " ", body.text).strip(" .")
-    lines = [x.strip() for x in str(b.get("proof") or "").split("\n") if x.strip()]
-    if fact.lower() not in (x.lower().strip(" .") for x in lines):
-        lines.append(fact)
-        proof = "\n".join(lines)[:2000]
-        await db().businesses.update_one({"_id": b["_id"]}, {"$set": {"proof": proof, "updated_at": now()}})
+    if await save_facts(ctx.ws, [body.text]):
         knowledge.after_save(ctx.owner, {"basics"})
         await track("knowledge_fact", ctx.ws)
     return {"ok": True, "proof": (await _business(ctx.ws)).get("proof", "")}
+
+
+async def save_facts(ws: str, facts: list[str]) -> bool:
+    """Adds facts the owner stated to the Brain's proof, skipping ones already there. True when anything was added.
+    The caller decides what follows (after_save, or a propagate it settles itself)."""
+    b = await _business(ws)
+    lines = [x.strip() for x in str(b.get("proof") or "").split("\n") if x.strip()]
+    added = False
+    for text in facts:
+        fact = re.sub(r"\s+", " ", str(text or "")).strip(" .")[:200]
+        if len(fact) >= 3 and fact.lower() not in (x.lower().strip(" .") for x in lines):
+            lines.append(fact)
+            added = True
+    if added:
+        await db().businesses.update_one({"_id": b["_id"]}, {"$set": {"proof": "\n".join(lines)[:2000], "updated_at": now()}})
+    return added
 
 
 async def ensure_indexes() -> None:
