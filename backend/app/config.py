@@ -167,6 +167,9 @@ class Settings:
     pexels_api_key: str = os.getenv("PEXELS_API_KEY", "").strip()
     elevenlabs_api_base: str = os.getenv("ELEVENLABS_API_BASE", "https://api.elevenlabs.io").rstrip("/")
     aisensy_owner_alert_campaign: str = os.getenv("AISENSY_OWNER_ALERT_CAMPAIGN", "")  # to the owner: {{1}} business, {{2}} the message
+    # CRM follow-up reminders on a Utility template of their own: {{1}} business, {{2}} who and what to follow up. Blank = the
+    # owner-alert template above. Meta held owner alerts back as marketing (error 131049), so follow-ups get their own.
+    aisensy_followup_campaign: str = os.getenv("AISENSY_FOLLOWUP_CAMPAIGN", "").strip()
     # Google Places API (New): ratings, review counts and the latest reviews of a business on Google (Competitor Watch,
     # Reviews & reputation). Optional: without it those parts say they need it. Billing is on the hub's Google Cloud account.
     google_places_api_key: str = os.getenv("GOOGLE_PLACES_API_KEY", "")
@@ -186,6 +189,9 @@ class Settings:
     day1_workers: int = _int("DAY1_WORKERS", 8)                        # reports built at the same time, per server process
     day1_site_seconds: int = _int("DAY1_SITE_SECONDS", 20)             # longest the website check may take on a run
     day1_status_secret: str = os.getenv("DAY1_STATUS_WEBHOOK_SECRET", "")  # AiSensy sent/delivered/read webhook: /api/hooks/day1-status/<secret>
+    # AiSensy's message-status webhook for every hub message (Day-1 reports and owner alerts): /api/hooks/whatsapp-status/<secret>.
+    # Blank = the Day-1 secret above, so one webhook already set up keeps working.
+    whatsapp_status_secret: str = os.getenv("WHATSAPP_STATUS_WEBHOOK_SECRET", "").strip() or os.getenv("DAY1_STATUS_WEBHOOK_SECRET", "")
 
     # Live event link (Admin → Live event): website + GST number → the event pack, before login
     event_workers: int = _int("EVENT_WORKERS", 24)                    # packs in phase 1 (website + rules) at once, per server process

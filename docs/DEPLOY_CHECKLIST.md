@@ -108,8 +108,15 @@ API campaign on each one and put its name in the variable:
 | `AISENSY_OTP_CAMPAIGN` | Authentication | `{{1}}` = the code, with the copy-code button (`AISENSY_OTP_BUTTON=true`) |
 | `AISENSY_LEAD_ALERT_CAMPAIGN` | Utility | to the owner: `{{1}}` business, `{{2}}` customer name, `{{3}}` customer phone, `{{4}}` message |
 | `AISENSY_OWNER_ALERT_CAMPAIGN` | Utility | to the owner: `{{1}}` business, `{{2}}` the message |
+| `AISENSY_FOLLOWUP_CAMPAIGN` | Utility | CRM follow-up reminders: `{{1}}` business, `{{2}}` who and what to follow up. Blank = the owner-alert template |
 | `AISENSY_DIGEST_CAMPAIGN` | Utility | morning digest: `{{1}}` business, `{{2}}` summary |
 | `AISENSY_REPORT_CAMPAIGN` | Utility (media) | Day-1 report — see `docs/DAY1_REPORT.md` |
+
+**Delivery status.** AiSensy accepts a message at once; Meta can still refuse it afterwards. Set
+`WHATSAPP_STATUS_WEBHOOK_SECRET` (any long random text) and point AiSensy's message-status webhook at
+`APP_URL/api/hooks/whatsapp-status/<secret>`. A refused owner alert then shows in that agent's activity log with Meta's
+reason, and the server log says `WhatsApp … was refused`. An existing Day-1 webhook (`/api/hooks/day1-status/<secret>`)
+records owner alerts too.
 
 **The event depends on the number's messaging limit.**
 - Since October 2025, Meta counts the limit per business portfolio. It counts unique people messaged first by the business in

@@ -25,7 +25,8 @@ pipelines        {_id: ws, answers {...}, stages [{id, name, ff, hint}], lost_re
 Follow-up reminders: setting a follow-up date on a contact or a deal schedules one agent job ("crm_followup") for 10:00
 India time that day. A date of today (or earlier) runs about a minute after it's saved, so an owner sees it arrive while
 they're still in the hub (at a live event too), though never before 08:00. It leaves a notice in the hub and sends the
-same line to the owner's WhatsApp from the hub's number (the owner-alert template, owner_alert.py). Reminders of one
+same line to the owner's WhatsApp from the hub's number (the follow-up template AISENSY_FOLLOWUP_CAMPAIGN, or until that is
+set the owner-alert template; owner_alert.py). Reminders of one
 owner that fall due within a few minutes of each other go as ONE message ("follow up today with 5 enquiries…"), so a
 room adding five deals each gets five reminders in one WhatsApp, not five. No customer is ever messaged by it. The
 in-hub list of follow-ups due is always there too.
@@ -331,7 +332,8 @@ async def _reminder_line(ws: str, p: dict) -> dict | None:
     return {"kind": "contact", "name": doc.get("name") or "a contact", "value": 0.0, "note": (doc.get("follow_up_note") or "").strip()}
 
 
-def reminder_text(lines: list[dict]) -> str:
+def reminder_body(lines: list[dict]) -> str:
+    """Who and what to follow up: {{2}} of the follow-up template ("…you asked to be reminded today about {{2}}.")."""
     from .routers.desk import rupees
 
     def one(x: dict, note_in_brackets: bool) -> str:
@@ -339,13 +341,16 @@ def reminder_text(lines: list[dict]) -> str:
         if x["note"]:
             s += f" ({x['note']})" if note_in_brackets else f" — {x['note']}"
         return s
-    head = "Your business just reminded you: follow up today with "
     if len(lines) == 1:
-        return head + one(lines[0], False)
+        return one(lines[0], False)
     worth = sum(x["value"] for x in lines)
     what = "enquiries" if all(x["kind"] == "deal" for x in lines) else "people"
-    return (head + f"{len(lines)} {what}" + (f" worth {rupees(worth)}" if worth else "") + ": "
-            + "; ".join(one(x, True) for x in lines))
+    return f"{len(lines)} {what}" + (f" worth {rupees(worth)}" if worth else "") + ": " + "; ".join(one(x, True) for x in lines)
+
+
+def reminder_text(lines: list[dict]) -> str:
+    """The hub notice, and the WhatsApp line on the owner-alert template."""
+    return "Your business just reminded you: follow up today with " + reminder_body(lines)
 
 
 async def _reminder_runner(owner: dict, run: dict):
@@ -375,7 +380,10 @@ async def _reminder_runner(owner: dict, run: dict):
     if not lines:
         raise Skip("The follow-up was changed or the deal is closed.")
     text = reminder_text(lines)
-    how = await owner_alert.deliver(owner, text, "crm_followup", job or None)
+    from .config import settings
+    own = settings.aisensy_followup_campaign   # the follow-up template, once approved; until then the owner-alert one
+    how = await owner_alert.deliver(owner, text, "crm_followup", job or None,
+                                    campaign=own or None, wa_text=reminder_body(lines) if own else None)
     return f"{text[:200]} ({how})"
 
 

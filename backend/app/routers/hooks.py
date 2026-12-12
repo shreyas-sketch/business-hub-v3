@@ -7,20 +7,37 @@ message can only reach the owner it belongs to.
   Interakt don't sign their webhooks here, so — like AiSensy — the secret address is what keeps them to their owner.
 - ElevenLabs post-call: the call's transcript and summary → the call record, a note on the lead, and its score.
 - Employz.ai (a workflow's webhook action): an opportunity moved stage, or was won or lost → the hub's lead follows.
+- The hub's own WhatsApp number (AiSensy's message-status webhook, one secret address for the hub): sent / delivered /
+  read / failed for the Day-1 reports and the owner alerts (wa_delivery.py).
 """
+import hmac
 import json
 import logging
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from .. import chat_ai, connections, integrations, plans
+from .. import chat_ai, connections, integrations, plans, wa_delivery
 from ..ai import chat_tasks
 from ..db import db, now
 from ..services import notify, run_ai
 
 router = APIRouter(prefix="/api/hooks")
 log = logging.getLogger("hooks")
+
+
+@router.post("/whatsapp-status/{secret}")
+async def wa_status(secret: str, request: Request):
+    """AiSensy's message-status webhook for the hub's own number. Off until WHATSAPP_STATUS_WEBHOOK_SECRET (or the Day-1
+    secret) is set."""
+    from ..config import settings
+    if not settings.whatsapp_status_secret or not hmac.compare_digest(secret.encode(), settings.whatsapp_status_secret.encode()):
+        raise HTTPException(404, "Not found")
+    try:
+        payload = json.loads(await request.body() or b"{}")
+    except ValueError:
+        raise HTTPException(400, "Not JSON")
+    return {"ok": True, "matched": await wa_delivery.handle(payload)}
 
 
 @router.get("/whatsapp/{token}")

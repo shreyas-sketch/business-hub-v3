@@ -341,28 +341,6 @@ def _phone_from(raw) -> str | None:
     return "+" + digits if 11 <= len(digits) <= 15 else None
 
 
-def statuses_in(payload) -> list[tuple[str, str, str | None]]:
-    """(phone, status) pairs from a WhatsApp status webhook: Meta's shape (entry → changes → value → statuses) or a flat
-    one such as AiSensy's ({"phone"/"destination"/…, "status"/"event"}), also under "data" or "payload"."""
-    out = []
-    if not isinstance(payload, dict):
-        return out
-    for entry in payload.get("entry") or []:
-        for change in (entry or {}).get("changes") or []:
-            for st in ((change or {}).get("value") or {}).get("statuses") or []:
-                if isinstance(st, dict):
-                    out.append((_phone_from(st.get("recipient_id")), str(st.get("status") or "").lower(), st.get("id")))
-    for node in (payload, payload.get("data"), payload.get("payload")):
-        if not isinstance(node, dict):
-            continue
-        phone = next((node.get(k) for k in ("phone", "phone_number", "destination", "mobile", "to", "waId", "wa_id", "recipient_id") if node.get(k)), None)
-        status = next((node.get(k) for k in ("status", "event", "message_status", "type") if node.get(k)), None)
-        mid = next((node.get(k) for k in ("messageId", "message_id", "wamid", "id") if isinstance(node.get(k), str)), None)
-        if phone and status:
-            out.append((_phone_from(phone), str(status).lower().split(".")[-1], mid))
-    return [(p, s, m) for p, s, m in out if p and s in ("sent", "delivered", "read", "failed")]
-
-
 async def record_status(phone: str, status: str, message_id: str | None = None) -> bool:
     """Puts delivered/read on the report this status is about: by WhatsApp message id when AiSensy gave us one when sending,
     otherwise the most recent report successfully sent to this number in the last 14 days (approximate: a login-code

@@ -227,10 +227,8 @@ async def status_hook(secret: str, request: Request):
         payload = json.loads(await request.body() or b"{}")
     except ValueError:
         raise HTTPException(400, "Not JSON")
-    matched = 0
-    for phone, status, message_id in day1_runs.statuses_in(payload)[:50]:
-        matched += await day1_runs.record_status(phone, status, message_id)
-    return {"ok": True, "matched": matched}
+    from .. import wa_delivery
+    return {"ok": True, "matched": await wa_delivery.handle(payload)}   # the Day-1 reports and the owner alerts
 
 
 # ───────────────────────── Admin → Day-1 reports ─────────────────────────

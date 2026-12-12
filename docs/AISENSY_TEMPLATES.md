@@ -66,6 +66,28 @@ If AiSensy doesn't take one (busy, a rate limit with a full event room), it is t
   ```
 - **Samples:** `{{1}}` Shree Ganesh Interiors · `{{2}}` GSTR-3B for September is due on 20 Oct. Mark it done in your compliance calendar once it's filed.
 
+**Keep it Utility.** Meta can move a template to Marketing after approval, and then holds many messages back with
+"This message was not delivered to maintain healthy ecosystem engagement" (error 131049): AiSensy's campaign page shows
+them under Failed. In December 2026 the live `hub_owner_alert` read "Hello, here is an update for {{1}}: {{2}} Open your
+Action Hub to see the details and take action." and more than half its messages failed this way. A vague "update" and
+"take action" read as marketing; use the wording above, and check the category in AiSensy if Failed grows.
+
+### 3b. CRM follow-up reminders: `AISENSY_FOLLOWUP_CAMPAIGN`
+The owner's own follow-up dates on contacts and deals, on a template of their own so a marketing hold on other alerts
+can't stop them. Until it is set, follow-ups go on the owner-alert template above.
+
+- **Name:** `hub_followup_reminder`
+- **Category:** Utility
+- **Body:**
+  ```
+  Follow-up reminder for {{1}}: you asked to be reminded today about {{2}}.
+
+  You set this reminder in OwnerDesk. Open it to see the details.
+  ```
+- **Samples:** `{{1}}` Shree Ganesh Interiors · `{{2}}` Ramesh Patel (₹50,000) — send the revised quotation
+- What the hub puts in `{{2}}`: one reminder, "Ramesh Patel (₹50,000) — send the revised quotation"; several due together,
+  "5 enquiries worth ₹1,75,000: Ramesh Patel (₹50,000); Neha Joshi (₹30,000); …".
+
 ### 4. Morning digest to the owner: `AISENSY_DIGEST_CAMPAIGN`
 - **Name:** `hub_morning_digest`
 - **Category:** Utility
