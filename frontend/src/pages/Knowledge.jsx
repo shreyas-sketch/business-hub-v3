@@ -177,6 +177,44 @@ function Identity({ d, opts, onSaved }) {
 
 const BLANK_COST = { name: "", amount: "", day: 1, kind: "other" };
 
+/** Products and prices. Draft quotations take their prices from here, so a product without a price drafts at ₹0. */
+function Offers({ d, onSaved }) {
+  const { toast } = useHub();
+  const blank = { name: "", price: "", unit: "" };
+  const start = ((d.basics || {}).offers || []).map((o) => ({ name: o.name || "", price: o.price || "", unit: o.unit || "" }));
+  const [rows, setRows] = useState(start.length ? start : [blank]);
+  const [err, setErr] = useState("");
+  const setRow = (i, k, v) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const named = rows.filter((r) => r.name.trim());
+  const unpriced = named.filter((r) => !/\d/.test(r.price)).length;
+  const save = async () => {
+    setErr("");
+    try {
+      onSaved(await api("/knowledge/offers", { method: "PUT", body: { offers: named.map((r) => ({ name: r.name.trim(), price: r.price.trim(), unit: r.unit.trim() })) } }));
+      toast(unpriced ? "Saved. Products without a price still draft at ₹0." : "Saved. New draft quotations use these prices.");
+    } catch (e) { setErr(e.message); }
+  };
+  return (
+    <>
+      <p className="small muted">Draft quotations for your inquiries take their prices only from here and from your past quotations. Write the price the way you say it: 1,85,000 or ₹1.8 lakh, with the unit if it has one (per sq ft, onwards).</p>
+      {rows.map((r, i) => (
+        <div key={i} className="kh-offer">
+          <Field label="Product or service"><input className="input" maxLength={80} value={r.name} placeholder={i === 0 ? "Modular kitchen" : "Another product or service"} onChange={(e) => setRow(i, "name", e.target.value)} /></Field>
+          <Field label="Price (₹)"><input className="input" maxLength={40} value={r.price} placeholder={i === 0 ? "1,85,000" : "Price"} onChange={(e) => setRow(i, "price", e.target.value)} /></Field>
+          <Field label="Unit"><input className="input" maxLength={30} value={r.unit} placeholder={i === 0 ? "onwards" : "per sq ft"} onChange={(e) => setRow(i, "unit", e.target.value)} /></Field>
+          <button type="button" className="btn sm ghost kh-remove" aria-label={`Remove ${r.name || "this product"}`} onClick={() => setRows(rows.length > 1 ? rows.filter((_, j) => j !== i) : [blank])}>Remove</button>
+        </div>
+      ))}
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        {rows.length < 12 && <button type="button" className="btn sm ghost" onClick={() => setRows([...rows, blank])}>Add a product</button>}
+        <Busy className="btn sm primary" run={save}>Save products and prices</Busy>
+        {unpriced > 0 && <span className="small" style={{ color: "var(--amber)" }}>{unpriced} without a price</span>}
+      </div>
+      <FormError msg={err} />
+    </>
+  );
+}
+
 function MoneyBasics({ d, opts, onSaved }) {
   const { toast } = useHub();
   const m = d.money || {};
@@ -304,6 +342,11 @@ export default function Knowledge() {
       <section id="kh-basics" className="panel">
         <SectionHead s={sec.basics}><Link className="btn sm ghost" to="/start">Edit</Link></SectionHead>
         <Summary rows={[["Name", b.name], ["What you do", b.industry], ["City", b.city], ["Offers", offers], ["Who buys", b.ideal_customer], ["Why customers choose you", b.why_us]]} />
+      </section>
+
+      <section id="kh-offers" className="panel">
+        <div className="row between"><span className="label">Products and prices</span></div>
+        <Offers key={d.version} d={d} onSaved={saved} />
       </section>
 
       <section id="kh-contact" className="panel">

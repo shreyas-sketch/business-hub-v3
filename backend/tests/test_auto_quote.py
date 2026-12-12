@@ -238,3 +238,18 @@ def test_amounts_as_owners_write_them():
     assert 180000 in amounts_in("₹1.8 lakh onwards") and 180000 in amounts_in("1.8L") and 180000 in amounts_in("₹1,80,000/-")
     assert 18000 in amounts_in("18k") and 20000000 in amounts_in("2 cr")
     assert first_amount("₹1.8 lakh onwards") == 180000 and first_amount("Rs. 2,500 per sq ft") == 2500 and first_amount("on request") == 0
+
+
+async def test_prices_saved_in_the_knowledge_hub_reach_the_next_draft(client):
+    c, uid, site = await owner_on("9852000023", "running")
+    await quiet(c, *QUIET, "followup")
+    r = await c.put("/api/knowledge/offers", json={"offers": [{"name": "Modular kitchen", "price": "₹2.1 lakh", "unit": "onwards"},
+                                                             {"name": "Wardrobe", "price": "45,000", "unit": ""}, {"name": " ", "price": "9"}]})
+    assert r.status_code == 200, r.text
+    assert [o["name"] for o in r.json()["basics"]["offers"]] == ["Modular kitchen", "Wardrobe"]     # an empty row is dropped
+    dup = await c.put("/api/knowledge/offers", json={"offers": [{"name": "Wardrobe"}, {"name": "wardrobe"}]})
+    assert dup.status_code == 400
+    lead = await inquiry(client, site, phone="98340 00023")
+    await run_jobs()
+    [q] = await quotes_for(lead["_id"])
+    assert next(i for i in q["items"] if "kitchen" in i["name"].lower())["rate"] == 210000
