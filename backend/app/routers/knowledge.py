@@ -164,6 +164,33 @@ async def save_identity(body: IdentityIn, ctx: Ctx = Depends(owner_ctx)):
     return await _save(ctx, "identity", data)
 
 
+class OfferIn(BaseModel):
+    name: str = Field(default="", max_length=80)
+    price: str = Field(default="", max_length=40)      # as the owner writes it: "1,85,000", "₹1.8 lakh", "1,500 per sq ft"
+    unit: str = Field(default="", max_length=30)
+
+
+class OffersIn(BaseModel):
+    offers: list[OfferIn] = Field(default_factory=list, max_length=12)
+
+
+@router.put("/offers")
+async def save_offers(body: OffersIn, ctx: Ctx = Depends(owner_ctx)):
+    """Products and prices, on their own: the same offers the onboarding step saves. Draft quotations take their prices
+    from here (auto_quote), as do the website and every AI writer."""
+    from .. import knowledge as kh
+    offers = [{k: v.strip() for k, v in o.model_dump().items()} for o in body.offers if o.name.strip()]
+    if len({o["name"].lower() for o in offers}) < len(offers):
+        raise HTTPException(400, "Two products have the same name. Give each one its own name.")
+    before = await db().businesses.find_one({"owner_id": ctx.ws})
+    if not before:
+        raise HTTPException(400, "Tell us about your business first")
+    await db().businesses.update_one({"owner_id": ctx.ws}, {"$set": {"offers": offers, "updated_at": now()}})
+    kh.after_save(ctx.owner, kh.changed_sections(before, {"offers": offers}))
+    await track("knowledge_saved", ctx.ws, section="offers")
+    return await get_knowledge(ctx)
+
+
 @router.put("/money")
 async def save_money(body: MoneyIn, ctx: Ctx = Depends(owner_ctx)):
     data = body.model_dump()

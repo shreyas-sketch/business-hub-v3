@@ -9,6 +9,9 @@ import { SavedItemPick, SavedItems } from "../templates.jsx";
 import "./running.css";
 import "./invoicing.css";
 
+// where a drafted quotation's prices come from, so a ₹0 line says how to fix the next one
+const PRICE_SOURCE = "Drafts take prices only from the products and prices in your Business Brain and from your own past quotations and invoices.";
+
 // GST 2.0 slabs (from 22 Sep 2025). 12% and 28% are kept on lines that already have them, never offered for new ones
 const GST_RATES = [0, 5, 18, 40];
 const OLD_RATES = [12, 28];
@@ -496,10 +499,10 @@ function QuoteCard({ q, onEdit, onInvoice, reload, showInvoices, onInvoiced }) {
             {q.sent_on ? ` · sent ${day(q.sent_on)}` : ""}{q.status === "sent" && q.followups ? ` · follow-up ${q.followups} of 3` : ""}
             {!q.customer?.phone ? " · no number" : ""}
           </span>
-          {q.needs_price && open && <span className="small" style={{ color: "var(--amber)" }}>This adds up to ₹0. Press Edit and add the prices — it can be sent once it has one.</span>}
+          {q.needs_price && open && <span className="small" style={{ color: "var(--amber)" }}>This adds up to ₹0. Press Edit and add the prices — it can be sent once it has one.{q.source === "inquiry" ? " " + PRICE_SOURCE : ""}</span>}
           {q.source === "inquiry" && open && !q.needs_price && (
             <span className="small" style={{ color: unpriced ? "var(--amber)" : "var(--teal)" }}>
-              Drafted from their inquiry. {unpriced ? `${unpriced} ${unpriced === 1 ? "line needs" : "lines need"} a price — press Edit before sending.` : "Check the prices, then send it."}
+              Drafted from their inquiry. {unpriced ? `${unpriced} ${unpriced === 1 ? "line needs" : "lines need"} a price — press Edit before sending. ${PRICE_SOURCE}` : "Check the prices, then send it."}
             </span>
           )}
         </div>
@@ -734,6 +737,7 @@ export default function Quotes() {
   const [saved, setSaved] = useState(false);
   const [invoiceFor, setInvoiceFor] = useState(null);
   const [params, setParams] = useSearchParams();
+  const [show, setShow] = useState(() => (params.get("show") === "drafted" ? "drafted" : "all"));   // drafted: made from inquiries by the hub
   const [prefill, setPrefill] = useState(null);
   useEffect(() => {
     const id = params.get("inquiry");
@@ -747,6 +751,9 @@ export default function Quotes() {
     }).catch(() => {}).finally(() => setParams({}, { replace: true }));
   }, []);  // eslint-disable-line react-hooks/exhaustive-deps
   const numberOf = Object.fromEntries((quotes || []).map((q) => [q.id, q.number]));
+  const drafted = (quotes || []).filter((q) => q.source === "inquiry");
+  const unpricedDrafts = drafted.filter((q) => (q.status === "draft" || q.status === "sent") && (q.items || []).some((i) => !Number(i.rate))).length;
+  const listed = show === "drafted" ? drafted : quotes || [];
   const waiting = (quotes || []).filter((q) => q.status === "sent").length;
   const title = waiting ? <>{waiting} {waiting === 1 ? "quotation is" : "quotations are"} waiting for a <em>yes</em>.</> : <>Quotations and invoices in <em>minutes</em>.</>;
   const top = () => window.scrollTo({ top: 0, behavior: "smooth" });
@@ -784,7 +791,17 @@ export default function Quotes() {
             </div>
           ) : (
             <div className="stack">
-              {quotes.map((q) => (
+              {drafted.length > 0 && (
+                <div className="row" role="radiogroup" aria-label="Which quotations" style={{ gap: 8, flexWrap: "wrap" }}>
+                  {[["all", `All · ${quotes.length}`], ["drafted", `Drafted from inquiries · ${drafted.length}`]].map(([v, l]) => (
+                    <button key={v} type="button" role="radio" aria-checked={show === v} className={`btn sm ${show === v ? "primary" : "ghost"}`} onClick={() => setShow(v)}>{l}</button>
+                  ))}
+                  {show === "drafted" && unpricedDrafts > 0 && (
+                    <span className="small" style={{ color: "var(--amber)" }}>{unpricedDrafts} {unpricedDrafts === 1 ? "needs" : "need"} a price before {unpricedDrafts === 1 ? "it goes" : "they go"}.</span>
+                  )}
+                </div>
+              )}
+              {listed.map((q) => (
                 <QuoteCard key={q.id} q={q} reload={reloadQ} onEdit={(x) => { setEditing(x); top(); }} onInvoice={setInvoiceFor} showInvoices={() => setTab("invoice")} onInvoiced={reloadI} />
               ))}
             </div>
