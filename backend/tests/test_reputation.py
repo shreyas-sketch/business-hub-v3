@@ -280,16 +280,16 @@ async def test_google_search_settings_and_the_daily_watch(client, google):
     assert all(x["source"] == "google" and x["open_link"].startswith("https://www.google.com/maps/reviews/") for x in s["reviews"])
     assert await runs_used(uid) == used and await db().notices.count_documents({"user_id": uid, "text": {"$regex": "Google review"}}) == 0
 
-    # day 1 (a Thursday, 9:35am India time): six new reviews → all six saved, five drafted, one alert
-    t1 = ist(2026, 11, 12, 9, 35)
+    # day 1 (the day after tomorrow, 9:35am India time): six new reviews → all six saved, five drafted, one alert
+    t1 = ist(*map(int, day(2).split("-")), 9, 35)
     google.reviews += [google.review(10 + i, 5 if i % 2 else 2, f"Review number {i}", f"Customer {chr(65 + i)} Test", at=t1 - timedelta(hours=3))
                        for i in range(6)]
     google.rating, google.count = 4.2, 33
     await scheduler.tick(at=t1)
     assert await db().reviews.count_documents({"ws": uid}) == 8
-    assert await db().reviews.count_documents({"ws": uid, "auto_day": "2026-11-12", "reply_status": "drafted"}) == 5
+    assert await db().reviews.count_documents({"ws": uid, "auto_day": day(2), "reply_status": "drafted"}) == 5
     assert await reply_runs(uid) == 5
-    snap = await db().reputation_snapshots.find_one({"ws": uid, "day": "2026-11-12"})
+    snap = await db().reputation_snapshots.find_one({"ws": uid, "day": day(2)})
     assert snap["rating"] == 4.2 and snap["count"] == 33
     alerts = [n["text"] async for n in db().notices.find({"user_id": uid, "text": {"$regex": "Google review"}})]
     assert alerts == ["Reviews: 6 new Google reviews, 3 need your attention. Replies are drafted for 5 of them — approve them on Reviews & reputation."]
@@ -300,7 +300,7 @@ async def test_google_search_settings_and_the_daily_watch(client, google):
     assert await db().agent_log.count_documents({"ws": uid, "agent": "reputation_watch"}) == 1
 
     # day 2: nothing new → no duplicates, no alert, but today's rating is kept (in the snapshot, not in the log)
-    await scheduler.tick(at=ist(2026, 11, 13, 9, 35))
+    await scheduler.tick(at=t1 + timedelta(days=1))
     assert await db().reviews.count_documents({"ws": uid}) == 8 and await reply_runs(uid) == 5
     assert len([n async for n in db().notices.find({"user_id": uid, "text": {"$regex": "Google review"}})]) == 1
     last = await db().agent_log.find_one({"ws": uid, "agent": "reputation_watch"}, sort=[("at", -1)])
@@ -311,9 +311,9 @@ async def test_google_search_settings_and_the_daily_watch(client, google):
     # that has just entered Google's "most relevant" five is saved quietly — no alert, no draft
     rohan = await db().reviews.find_one({"ws": uid, "author": "Rohan Mehta"})
     assert (await c.delete(f"/api/reputation/reviews/{rohan['_id']}")).status_code == 200
-    google.reviews.append(google.review(99, 1, "Nobody came for the measurement.", "Sunil Varma", at=ist(2026, 11, 14, 8, 0)))
+    google.reviews.append(google.review(99, 1, "Nobody came for the measurement.", "Sunil Varma", at=t1 + timedelta(days=2, hours=-1)))
     google.reviews.append(google.review(98, 5, "Great work, years ago.", "Old Favourite Reviewer", at=ist(2025, 3, 1, 10, 0)))
-    await scheduler.tick(at=ist(2026, 11, 14, 9, 35))
+    await scheduler.tick(at=t1 + timedelta(days=2))
     assert await db().reviews.count_documents({"ws": uid}) == 10
     sunil = await db().reviews.find_one({"ws": uid, "author": "Sunil Varma"})
     assert sunil["reply_status"] == "drafted" and "sorry" in sunil["reply_draft"].lower()
@@ -332,15 +332,15 @@ async def test_google_search_settings_and_the_daily_watch(client, google):
         assert "★" not in t and "Sunil" not in t and "Customer" not in t and "Old Favourite" not in t and "4.2" not in t, t
 
     page = (await c.get("/api/reputation")).json()
-    assert [x["day"] for x in page["google"]["trend"]] == [day(0), "2026-11-12", "2026-11-13", "2026-11-14"]
+    assert [x["day"] for x in page["google"]["trend"]] == [day(0), day(2), day(3), day(4)]
     assert page["google"]["rating"] == 4.2 and page["google"]["count"] == 33
     assert "Rohan Mehta" not in {x["author"] for x in page["reviews"]} and len(page["reviews"]) == 9
     assert page["counts"]["drafted"] == 6 and page["counts"]["new"] == 3
 
     # auto-draft off: new reviews come in and are alerted, but no AI run
     assert (await c.put("/api/reputation/settings", json={"auto_draft": False})).json()["auto_draft"] is False
-    google.reviews.append(google.review(100, 5, "Great team.", "Neha Joshi", at=ist(2026, 11, 15, 7, 0)))
-    await scheduler.tick(at=ist(2026, 11, 15, 9, 35))
+    google.reviews.append(google.review(100, 5, "Great team.", "Neha Joshi", at=t1 + timedelta(days=3, hours=-2)))
+    await scheduler.tick(at=t1 + timedelta(days=3))
     neha = await db().reviews.find_one({"ws": uid, "author": "Neha Joshi"})
     assert neha["reply_status"] == "none" and await reply_runs(uid) == 6
     alerts = [n["text"] async for n in db().notices.find({"user_id": uid, "text": {"$regex": "Google review"}}).sort("at", 1)]

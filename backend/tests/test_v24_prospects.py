@@ -497,6 +497,8 @@ async def _send_first(c, pid: str) -> None:
 
 async def test_follow_ups_on_day_3_and_7_stop_on_reply_and_do_not_contact(client, places):
     c, uid = await member("9800410010")
+    # its monthly run on the 25th uses a token of its own: off, so the count below is the follow-ups' on any date
+    assert (await c.patch("/api/agents/calendar_auto", json={"on": False})).status_code == 200
     kept = {i["name"]: i for i in await search_and_keep(c, ["Kesar Spice Works", "Neelkanth Garments", "Lotus Snacks Co", "Faraway Foods"])}
     ids = {n: i["id"] for n, i in kept.items()}
     await draft(c, list(ids.values()))

@@ -298,7 +298,7 @@ async def test_admin_numbers_have_every_feature_unlocked(client):
     await login(client, "+919999900000")
     me = (await client.get("/api/me")).json()
     assert me["user"]["role"] == "admin" and me["user"]["effective_plan"] == "office"
-    assert all(me["features"][k] for k, m in plans.META.items() if m["on"])
+    assert all(me["features"][k] for k, m in plans.META.items() if m["on"] and not m["grants_only"])   # a grants-only feature needs its grant
     assert me["runs"]["allowance"] == plans.PLANS["office"]["runs"]
     old = settings.admin_phones
     object.__setattr__(settings, "admin_phones", ())

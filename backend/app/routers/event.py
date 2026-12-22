@@ -225,6 +225,15 @@ class SaveIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
 
 
+async def _with_access(user_id: str, applied: dict) -> dict:
+    """The event access can come with the account (made first, from the event's code) and not with the pack: the saved card
+    still says until when it is open."""
+    trial = (await db().users.find_one({"_id": user_id}, {"trial": 1}) or {}).get("trial") or {}
+    if "trial" in applied or trial.get("reason") != "event" or not isinstance(trial.get("until"), datetime) or trial["until"] <= now():
+        return applied
+    return {**applied, "trial": "open" if plans.open_ended(trial["until"]) else trial["until"].isoformat()}
+
+
 @router.post("/api/event/runs/{token}/verify")
 async def run_verify(token: str, body: SaveIn, request: Request, response: Response):
     run = await _run(token)
@@ -246,6 +255,7 @@ async def run_verify(token: str, body: SaveIn, request: Request, response: Respo
     applied = fresh.get("applied") or await ev.apply(fresh, user, email, name)
     applied = await ev.late_apply(run["_id"]) or applied       # it finished while we were saving
     pending = bool((await db().event_runs.find_one({"_id": run["_id"]}, {"apply_pending": 1}) or {}).get("apply_pending"))
+    applied = await _with_access(user["_id"], applied)
     return {"ok": True, "new": created, "applied": applied, "pending": pending}
 
 
@@ -262,10 +272,7 @@ async def run_claim(token: str, user: dict = Depends(current_user)):
     applied = fresh.get("applied") or await ev.apply(fresh, user, user.get("email") or "", user.get("name") or "")
     applied = await ev.late_apply(run["_id"]) or applied
     pending = bool((await db().event_runs.find_one({"_id": run["_id"]}, {"apply_pending": 1}) or {}).get("apply_pending"))
-    trial = (await db().users.find_one({"_id": user["_id"]}, {"trial": 1}) or {}).get("trial") or {}
-    if "trial" not in applied and trial.get("reason") == "event" and isinstance(trial.get("until"), datetime) and trial["until"] > now():
-        # the event access came with the account (made first, from the event link): the saved card still says until when
-        applied = {**applied, "trial": "open" if plans.open_ended(trial["until"]) else trial["until"].isoformat()}
+    applied = await _with_access(user["_id"], applied)
     return {"ok": True, "applied": applied, "pending": pending}
 
 

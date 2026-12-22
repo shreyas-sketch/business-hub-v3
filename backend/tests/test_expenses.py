@@ -539,7 +539,7 @@ async def test_add_from_bank(client):
     assert net["gst_claimable"] is False and net["created_by"] == uid and net["bill_file_id"] is None
     assert net["vendor_gstin"] == "" and net["project"] == "" and net["recurring"] is False and net["cash_item_id"] is None
     toll = docs["UTR004"]
-    assert toll["category"] == "other" and toll["vendor"] == "Bank payment" and toll["amount"] == 81_250   # not an interiors head; no payee
+    assert toll["category"] == "other" and toll["vendor"] == "Toll Plaza Fastag Recharge" and toll["amount"] == 81_250   # not an interiors head; no payee: named from the narration
     assert docs["UTR005"]["category"] == "site_labour"
     tea = [d for k, d in docs.items() if k.startswith("auto:")]
     assert len(tea) == 2 and tea[0]["bank_ref"] != tea[1]["bank_ref"]

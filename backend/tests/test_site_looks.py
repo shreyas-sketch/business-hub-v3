@@ -1,5 +1,7 @@
 """Website looks: every niche gets its own design (not the same page in another colour), businesses of one niche still differ,
 nobody has to pick a look, and the colours stay legible on every look."""
+import dataclasses
+
 from app import site_looks
 from app import brand_kit as bk
 from app.routers.public import site_theme
@@ -157,9 +159,10 @@ async def test_every_niche_renders_with_its_kind_of_business_words(client):
     for niche in site_looks.NICHES:
         await db().sites.update_one({"slug": site["slug"]}, {"$set": {"content": {**got["content"], "niche": niche}}})
         page = (await client.get(f"/s/{site['slug']}")).text
+        words = html.unescape(page)
         d = site_looks.design_of({"slug": site["slug"], "content": {"niche": niche}}, {**PROFILE})
         assert f'class="look-{d["finish"]} hero-{d["hero"]} svc-{d["services"]} tone-{d["tone"]} lay-{d["layout"]} ' in page, niche
-        assert html.escape(d["t"]["svc_h"]) in page and html.escape(d["t"]["contact_h"]) in page, niche   # the niche's own headings
+        assert d["t"]["svc_h"] in words and d["t"]["contact_h"] in words, niche   # the niche's own headings
         # and the kind of business's own sections, in its own order
         if d["voice"] == "works":
             assert 'id="capabilities"' in page and page.index('id="capabilities"') < page.index('id="services"'), niche
@@ -205,7 +208,7 @@ async def test_a_new_industry_brings_new_pictures(client, monkeypatch):
     site = await go_live(client)
     doc = await db().sites.find_one({"slug": site["slug"]})
     started = []
-    monkeypatch.setattr(photos.settings, "pexels_api_key", "k")
+    monkeypatch.setattr(photos, "settings", dataclasses.replace(photos.settings, pexels_api_key="k"))
 
     async def fake(site, business):
         started.append(business.get("template_industry"))
