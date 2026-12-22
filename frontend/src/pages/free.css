@@ -30,7 +30,7 @@
 .fr-seg { display: inline-flex; border: 1px solid var(--ink-line); border-radius: 999px; overflow: hidden; flex: none; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .fr-seg::-webkit-scrollbar { display: none; }
 .fr-seg button { flex: none; white-space: nowrap; background: none; border: 0; border-right: 1px solid var(--ink-line); color: var(--grey); padding: 8px 14px; cursor: pointer;
-  font: 500 11px/1 var(--body); letter-spacing: .1em; text-transform: uppercase; }
+  font: 500 13px/1 var(--body); letter-spacing: 0; }
 .fr-seg button:last-child { border-right: 0; }
 .fr-seg button[aria-pressed="true"] { background: var(--aqua); color: var(--ink); }
 .fr-seg button:disabled { color: var(--slate); cursor: not-allowed; }

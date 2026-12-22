@@ -6,7 +6,7 @@
 .pr-link { background: none; border: 0; padding: 0; color: var(--gold); font: inherit; cursor: pointer; text-decoration: underline; }
 
 /* Google's attribution: the words "Google Maps", unchanged and untranslated */
-.pr-attr { font-size: 11px; color: var(--ivory-70); }
+.pr-attr { font-size: 12px; color: var(--ivory-70); }
 .pr-gm { font-family: Roboto, Arial, sans-serif; font-weight: 500; color: var(--ivory); letter-spacing: 0; white-space: nowrap; }
 
 /* chips: kinds of business, list filters */

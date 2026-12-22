@@ -4,7 +4,7 @@
 .admin-links { display: flex; gap: 8px; flex-wrap: wrap; }
 /* Form rows: a field with a hint must not stretch its neighbours. */
 .fields-top { align-items: start; }
-.back-link { font: 500 11px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; }
+.back-link { font: 500 13px/1 var(--body); letter-spacing: 0; }
 
 /* ── Plan board: one column per plan, one card per feature ── */
 /* The board needs more room than a normal page: on laptop screens it spreads into the page margins. */
@@ -26,9 +26,9 @@
 .fcard-grip { color: var(--slate); flex: none; line-height: 1.3; user-select: none; }
 .fcard-lock { flex: none; color: var(--grey); margin-top: 2px; }
 .fcard-meta { font-size: 12px; line-height: 1.4; color: var(--grey); overflow-wrap: anywhere; }
-.fcard-changed { font-size: 11px; line-height: 1.4; color: var(--aqua); }
+.fcard-changed { font-size: 12px; line-height: 1.4; color: var(--aqua); }
 .fcard-switches { display: grid; gap: 7px; }
-.fcard-switches .switch { font-size: 10px; gap: 8px; letter-spacing: .08em; }
+.fcard-switches .switch { font-size: 12px; gap: 8px; letter-spacing: .08em; }
 .fcard-switches .switch input { width: 30px; height: 18px; }
 .fcard-switches .switch input::after { width: 10px; height: 10px; }
 .fcard-switches .switch input:checked::after { left: 15px; }
@@ -62,7 +62,7 @@
 
 /* ── One owner: setup steps ── */
 .steps { display: grid; gap: 8px; }
-.steps-month { font: 500 10px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--grey); padding-top: 8px; }
+.steps-month { font: 500 13px/1 var(--body); letter-spacing: 0; color: var(--grey); padding-top: 8px; }
 .ad-step { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding: 12px 14px; border: 1px solid var(--ink-line); background: var(--ink); align-items: start; border-radius: 12px; }
 .ad-step.done { border-color: var(--aqua-shadow); }
 .ad-step input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--aqua); margin: 1px 0 0; cursor: pointer; }
@@ -104,3 +104,11 @@ details.plan-unlocks[open] > summary::after { content: "−"; }
   .conn-fields { grid-template-columns: minmax(0, 1fr); }
   .unlock-groups { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Admin → Reports */
+.rep-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.rep-step { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--hairline); text-underline-offset: 4px; }
+.rep-step:hover { text-decoration-color: currentColor; }
+.rep-bar { display: block; height: 4px; margin-top: 6px; max-width: 180px; background: var(--hairline); border-radius: 2px; overflow: hidden; }
+.rep-bar i { display: block; height: 100%; background: var(--gold); }
+.rep-who .stack { align-content: start; }

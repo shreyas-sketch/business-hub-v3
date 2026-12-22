@@ -14,7 +14,7 @@
 .tp-preview { background: var(--bg); border: 1px solid var(--hairline); border-radius: var(--radius-input); padding: 14px 16px; max-height: 460px; overflow: auto; font-size: 14px; line-height: 1.5; }
 .tp-blank { background: var(--gold-wash); color: var(--gold-light); border-radius: 4px; padding: 0 3px; }
 .tp-dl { display: grid; grid-template-columns: minmax(110px, 180px) 1fr; gap: 8px 16px; margin: 0; }
-.tp-dl dt { font: 500 11px/1.6 var(--body); text-transform: uppercase; letter-spacing: .1em; color: var(--ivory-70); }
+.tp-dl dt { font: 500 13px/1.6 var(--body); letter-spacing: 0; color: var(--ivory-70); }
 .tp-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .tp-dl .tp-dl { grid-template-columns: minmax(90px, 140px) 1fr; }
 .tp-list { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
@@ -25,7 +25,7 @@
 .tp-check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 14px; line-height: 1.4; }
 .tp-check input { margin-top: 3px; accent-color: var(--gold); }
 .tp-date { display: grid; grid-template-columns: 1fr 170px; gap: 10px; align-items: center; }
-.tp-view { position: sticky; top: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 18px; margin: 0 0 18px;
+.tp-view { position: sticky; top: var(--stick); z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 18px; margin: 0 0 18px;
   background: #1b2a27; border: 1px solid var(--teal-line); border-radius: var(--radius-card); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .tp-view .kicker { color: var(--teal); }
 .tp-view p { margin: 4px 0 0; }

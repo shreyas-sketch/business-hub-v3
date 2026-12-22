@@ -26,34 +26,20 @@ export function useLoad(path, deps = []) {
   return [data, reload, error];
 }
 
-/** v2.3: the engine (menu section) and page name for the page on screen, from the server's menu. */
-export function useEnginePlace() {
-  const { me } = useHub() || {};
-  const loc = useLocation();
-  if (me?.ui?.menu !== "engines") return null;
-  const path = loc.pathname;
-  for (const g of me.menu || []) {
-    for (const it of g.items) {
-      if (path === it.path || path.startsWith(`${it.path}/`)) return { group: g.group, section: g.section, label: it.label };
-    }
-  }
-  return null;
-}
-
-/** Every view: the kicker (the page's menu section — its engine, with the engines menu), one headline with one gold phrase,
-    one line under it, its actions, and a footer rule with the program's names. Where it sits also shows in the top bar. */
+/** Every view: headed by the page's name exactly as the menu says it, so "open Brand kit" lands on "Brand kit"; then the page's own
+    line, one line under it, and its actions. A page inside a page (one contact, one owner) keeps its own title as the heading. */
 export function Sheet({ kicker, title, sub, actions, children }) {
   const { me } = useHub() || {};
   const loc = useLocation();
-  const place = useEnginePlace();
-  const page = me && !place ? findPage(allPages(me), loc.pathname) : null;
-  if (place) kicker = place.group;
+  const page = me ? findPage(allPages(me), loc.pathname) : null;
+  const named = page && page.path === loc.pathname && loc.pathname !== "/home" ? page.label : null;
   return (
     <div className="sheet">
       <div className="sheet-head">
         <div className="titles">
-          {(page?.group || kicker) && <span className="kicker">{page ? page.group : kicker}</span>}
-          <h1>{title}</h1>
+          {!named && !page && kicker && <span className="kicker">{kicker}</span>}
+          <h1>{named || title}</h1>
+          {named && <p className="lead">{title}</p>}
           {sub && <p className="sub">{sub}</p>}
         </div>
         {actions && <div className="actions">{actions}</div>}

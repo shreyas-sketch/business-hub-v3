@@ -59,6 +59,8 @@ once, on the first start.
   phone, previews the PDF, approves it, downloads it, sends it on WhatsApp by hand and marks it sent; call notes beside the
   editor never go in the PDF. The owner doesn't see it in their hub. The main download on the client's page, and the link
   in Admin → Coaches, is the blueprint; the plain list of answers is a smaller "Just the answers" button beside it.
+- **Activity report (Admin → Reports).** Pick the dates and an event batch: accounts opened, how many participants did each step
+  ("Website created: 8 of 12"), who has and hasn't, and an Excel file with one row per participant and a dated activity log.
 - **Industry templates.** 53 industries × 19 features (1,005 templates, all AI-drafted, each industry starting as Draft
   until a super admin reads it and presses Make live). Templates fill only what's empty, every use can be undone, blanks are
   filled from the Knowledge Hub or with a typical value marked "to check", and switching the industry replaces everything

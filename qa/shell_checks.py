@@ -34,8 +34,9 @@ with sync_playwright() as p:
     login(pg, "9820000007"); pg.wait_for_url("**/dashboard")
 
     def crumbs():
-        pg.goto(f"{B}/quotes"); expect(pg.locator(".crumbs")).to_contain_text("Systems"); expect(pg.locator(".crumbs b")).to_have_text("Quotations & invoices")
-        pg.goto(f"{B}/inquiries/new"); expect(pg.locator(".crumbs b")).to_have_text("Inquiries")
+        pg.goto(f"{B}/quotes"); expect(pg.locator(".crumbs")).to_contain_text("Systems"); expect(pg.locator(".pagebar a.on")).to_contain_text("Quotations & invoices")
+        expect(pg.locator("h1")).to_have_text("Quotations & invoices")
+        pg.goto(f"{B}/inquiries/new"); expect(pg.locator(".pagebar a.on")).to_contain_text("Inquiries")
     check("top bar shows the section and page, for sub-pages too", crumbs)
     def theme():
         # the OwnerDesk design system: the logo in the menu, Manrope, the dark base, the gold signal

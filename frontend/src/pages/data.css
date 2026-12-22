@@ -35,7 +35,7 @@
 .kp-step > .btn, .kp-step > button, .kp-step > details > .btn { justify-self: start; }
 .kp-q { display: grid; gap: 6px; }
 .kp-q .textarea { min-height: 84px; }
-.kp-sec { font: 600 12px/1.2 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--aqua); margin-top: 8px; }
+.kp-sec { font: 600 13px/1.2 var(--body); letter-spacing: 0; color: var(--aqua); margin-top: 8px; }
 .kp-link { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .kp-link .input { flex: 1 1 260px; min-width: 0; }
 .kp-card { border-radius: 16px; overflow: hidden; border: 1px solid var(--ink-line); max-width: 460px; }
@@ -69,7 +69,7 @@
 .tf-row .row { margin-top: 4px; }
 .tf-help { border-left: 2px solid var(--teal); display: grid; gap: 8px; }
 .tf-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px 16px; margin: 8px 0; }
-.tf-facts dt { font: 500 11px/1.3 var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--grey); }
+.tf-facts dt { font: 500 13px/1.3 var(--body); letter-spacing: 0; color: var(--grey); }
 .tf-facts dd { margin: 2px 0 0; color: var(--paper); overflow-wrap: anywhere; }
 .tf-needs { display: grid; gap: 10px; }
 .tf-need { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; align-items: start; }

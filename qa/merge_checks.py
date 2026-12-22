@@ -85,24 +85,19 @@ with sync_playwright() as p:
         pg.goto(f"{B}/control"); pg.wait_for_url("**/dashboard")
     check("/control redirects to the dashboard", control_redirect)
 
-    # ── Menu: main's foldable menu with the manager's admin pages ──
+    # ── Menu: every section on the left, its pages in a row at the top ──
     a = new_page(b, "admin")
     def admin_menu():
         otp_login(a, "9999900000"); a.wait_for_url("**/admin")
         for label, path in [("Live event", "/admin/event"), ("Day-1 reports", "/admin/day1"), ("Compliance rules", "/admin/compliance"),
                             ("Email", "/admin/email"), ("Features & plans", "/admin/features"), ("Manage member calls", "/admin/calls")]:
-            a.locator(f".nav a:has-text('{label}')").first.click(); a.wait_for_url(f"**{path}"); expect(a.locator("h1")).to_be_visible()
+            a.click(".nav a:has-text('Admin')"); a.locator(f".pagebar a:has-text('{label}')").first.click(); a.wait_for_url(f"**{path}"); expect(a.locator("h1")).to_be_visible()
     check("admin menu: every admin page opens", admin_menu)
-    def fold():
-        c = new_page(b, "fold"); otp_login(c, "9820000001"); c.wait_for_url("**/home")
-        g = c.locator(".nav button.group[aria-expanded=false]").first; name = g.inner_text().split("\n")[0]
-        g.click(); expect(c.locator(f".nav button.group:has-text('{name}')")).to_have_attribute("aria-expanded", "true")
-        c.reload(); expect(c.locator(f".nav button.group:has-text('{name}')")).to_have_attribute("aria-expanded", "true")
-    check("long menu folds, a group opens and stays open after reload", fold)
-    def subtitle():
-        c = new_page(b, "sub"); otp_login(c, "9820000004"); c.wait_for_url("**/home")
-        expect(c.locator(".nav a:has-text('Knowledge Hub') .nav-sub")).to_have_text("Business Brain")
-    check("menu item subtitle (Knowledge Hub · Business Brain) shows", subtitle)
+    def steady():
+        c = new_page(b, "steady"); otp_login(c, "9820000001"); c.wait_for_url("**/home")
+        before = c.locator(".nav a").all_inner_texts(); c.locator(".nav a:has-text('Structure'), .nav a:has-text('Lead')").first.click(); expect(c.locator(".pagebar")).to_be_visible()
+        assert c.locator(".nav a").all_inner_texts() == before
+    check("the menu stays the same on every page, and a section shows its pages at the top", steady)
 
     # ── Website: main's photos + the manager's QR ──
     w = new_page(b, "website")

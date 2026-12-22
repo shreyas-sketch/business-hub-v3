@@ -14,7 +14,7 @@ from .db import connect, ensure_indexes
 from . import auto_quote, employz_import, files as files_store, mailer, razorpay_invoices  # noqa: F401  (auto_quote registers its agents)
 from .routers import (admin, admin_config, agents, auth, bankreader, billing, brandkit, cashflow, competitors, leadresponse, reputation, winback, compliance, dashboard, day1, desk, event, followups, domains, growth, hooks, hub, inquiries, gateway, kits, knowledge, leadideas, sitemagnets, membership, money,
                       expenses, gstsetaside, moneyinsights, office, onboard, program, public, recordings, rhythm, social, sopset, team, tools, workforce)
-from .routers import audit, brochures, crm, employz as employz_router, expenseai, inputs, keyperson, multiplier, onboarding as onboarding_admin, socialmedia, tenders
+from .routers import audit, brochures, crm, employz as employz_router, expenseai, inputs, keyperson, multiplier, onboarding as onboarding_admin, reports, socialmedia, tenders
 from .routers import aiteam, callcoach, dealfill, leadbrief, prospects
 from .routers import coach as coach_router, templates as templates_router, signup_form as signup_form_router
 from . import backoffice, blueprint, templates_engine, wa_delivery
@@ -112,6 +112,7 @@ async def security_headers(request: Request, call_next):
 app.include_router(auth.router)
 app.include_router(hub.router)
 app.include_router(admin.router)
+app.include_router(reports.router)
 app.include_router(public.router)
 for _module in V25_ROUTERS:
     app.include_router(_module.router)
