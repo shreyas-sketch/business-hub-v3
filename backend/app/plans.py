@@ -495,6 +495,11 @@ def is_paid(user: dict) -> bool:
     return max((rank(t) for k, t in sources.items() if k not in ("trial", "welcome")), default=0) >= rank("lite")
 
 
+def shows_badge(user: dict) -> bool:
+    """"Built free with OwnerDesk" on the owner's website: on until they pay (or the admin grants "No badge")."""
+    return not (granted(user, "badge_off") or (is_paid(user) and has(user, "badge_off")))
+
+
 def event_trial(user: dict) -> dict | None:
     """The live-event trial, when that is what the owner's plan comes from right now (a paid plan always wins)."""
     t = user.get("trial") or {}
