@@ -98,6 +98,8 @@ details.plan-unlocks[open] > summary::after { content: "−"; }
 .unlock span { font-size: 13px; line-height: 1.45; color: var(--grey); overflow-wrap: anywhere; }
 
 @media (max-width: 900px) {
+  /* sticks just above the menu fixed to the bottom of the screen (.tabbar, 65px plus the phone's own bottom edge) */
+  .savebar { bottom: calc(73px + env(safe-area-inset-bottom, 0px)); }
   .plan-board { grid-template-columns: minmax(0, 1fr); overflow: visible; }
   .plan-col { min-height: 0; }
   .menu-groups { grid-template-columns: minmax(0, 1fr); }
