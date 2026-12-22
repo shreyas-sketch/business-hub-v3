@@ -48,7 +48,10 @@ async def test_items_by_engine_with_their_fixes(client):
         "Your key tasks written down, step by step", "A team that does the daily work without calling you",
         "A business that keeps running if your best person leaves tomorrow",
         "Something posted about your business every week", "The same look and message everywhere a customer sees you",
-        "Next month's posts already planned"]
+        "Next month's posts already planned",
+        "Every enquiry followed up until there is a yes or a no", "Every quotation chased, without you having to remember it",
+        "Payment reminders that go out on their own", "Every enquiry answered within minutes, day or night",
+        "Quotations that go out the same day", "Every enquiry in one place, not spread across phones and notebooks"]
     assert next(i for i in a["items"] if i["key"] == "ops_team")["hint_hours"] == "Hours spent answering your team's calls and questions"
     assert all(i["hint_cost"] and i["hint_hours"] and i["rate"] == 0.5 and i["hours_rate"] == 0.5 for i in a["items"])
     assert a["latest"] is None and a["history"] == [] and a["note"] == "Estimated from your own numbers." and a["cap_pct"] == 50

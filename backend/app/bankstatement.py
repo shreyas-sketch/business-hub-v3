@@ -510,7 +510,8 @@ def _label(narration: str) -> str:
     return " ".join(s.split()[:6])
 
 
-_LABEL_NOISE = {"CIN", "GSTIN", "MOB", "MICR", "TO", "BY", "DR", "CR", "REF", "NO", "TXN", "TRF", "TRANSFER"}
+_LABEL_NOISE = {"CIN", "GSTIN", "MOB", "MICR", "TO", "BY", "DR", "CR", "REF", "NO", "TXN", "TRF", "TRANSFER",
+                "NEFT", "RTGS", "IMPS", "UPI", "NACH", "ACH"}      # how it was paid, not who or what for
 
 
 def payee_label(narration: str) -> str:

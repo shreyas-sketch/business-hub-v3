@@ -3,6 +3,7 @@
 import io
 import os
 import struct
+import sys
 import zipfile
 from datetime import date, datetime
 
@@ -1147,11 +1148,12 @@ def test_isolated_keeps_password_and_file_out_of_argv_and_env(monkeypatch):
 def test_isolated_kills_a_pdf_bomb_at_the_timeout():
     t = time.perf_counter()
     with pytest.raises(StatementError) as e:
-        bs.parse_isolated(pdf_bomb(70_000), "bomb.pdf", timeout=3)        # 0.98 MB of drawing commands: under the cap, slow
+        bs.parse_isolated(pdf_bomb(70_000), "bomb.pdf", timeout=1)        # 0.98 MB of drawing commands: under the cap, slow (2 s on a fast laptop)
     assert e.value.code == "unreadable" and e.value.message == bs.MSG_TOO_COMPLEX
     assert time.perf_counter() - t < 8
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="macOS doesn't enforce a memory limit on a process; the server (Linux) does")
 def test_isolated_memory_limit_applies(monkeypatch):
     monkeypatch.setattr(bs, "CHILD_MEMORY", 100 * 1024 * 1024)          # too little to even load the PDF library
     t = time.perf_counter()

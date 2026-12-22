@@ -6,13 +6,14 @@ from datetime import timedelta
 from app import engine_audit as ea
 from app.db import db, now
 from tests.test_v23_audit import ALL_KEYS, DAY1_KEYS
-from tests.v23_helpers import owner_id, v23_member
+from tests.v23_helpers import owner_id, setup_v23, v23_member
 
 SALES = ["sales_followup", "sales_quote_chase", "sales_pay_remind"]
 CONVERSION = ["conv_fast_reply", "conv_quote_sameday", "conv_one_place"]
 
 
-def test_the_six_new_lines_are_the_slides_words_below_day_1():
+async def test_the_six_new_lines_are_the_slides_words_below_day_1(client):
+    await setup_v23()                    # a line shows only while the feature that fixes it is on
     items = ea.active_items({"items": ea.defaults(), "cap_pct": 50, "overrides": {}})
     assert [i["key"] for i in items] == ALL_KEYS == DAY1_KEYS + SALES + CONVERSION
     words = {i["key"]: i["statement"] for i in items}

@@ -535,7 +535,7 @@ async def test_send_all_pending_twice_at_once_sends_each_report_once(client):
     await db().outbox.delete_many({})
     first = await admin.post("/api/admin/day1/cohorts/WEB-OCT-14/send-pending")
     second = await admin.post("/api/admin/day1/cohorts/WEB-OCT-14/send-pending")
-    assert first.json()["queued"] == 6 and second.json()["queued"] in (0, 6)
+    assert first.json()["queued"] == 6 and second.json()["queued"] <= 6   # however many the first press hasn't sent yet
     await day1_runs.settle()
     assert await db().outbox.count_documents({"kind": "day1_report"}) == 6
     assert await db().day1_runs.count_documents({"send_count": 1}) == 6 and await db().day1_runs.count_documents({"sending_at": {"$ne": None}}) == 0

@@ -16,7 +16,7 @@ CODE3 = "ABB-3DAY-01"
 THREEDAY = {"home", "business_brain", "engine_audit", "website", "sop_library", "brand_kit", "social_media", "revenue_levers", "crm", "pipeline",
             "money_owed", "quotations", "inquiry_desk", "smart_dashboard", "expenses", "plans_billing"}
 L0 = {"home", "business_brain", "engine_audit", "smart_dashboard", "website", "revenue_levers", "inquiry_desk", "sop_library",
-      "social_media", "plans_billing"}
+      "brand_kit", "social_media", "plans_billing"}
 
 
 def menu_pages() -> set[str]:
