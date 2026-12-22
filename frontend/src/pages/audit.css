@@ -34,7 +34,7 @@
 }
 .au-tot-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .au-tot-grid > div { display: grid; gap: 2px; min-width: 0; }
-.au-tot-grid .label { font-size: 9.5px; letter-spacing: .1em; }
+.au-tot-grid .label { font-size: 13px; }
 .au-tot-grid b { font: 800 20px/1.15 var(--head); overflow-wrap: anywhere; }
 .au-tot-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .au-toggle { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -57,7 +57,7 @@ details.panel summary { cursor: pointer; font-weight: 700; }
   /* compact on a phone: the totals stay on screen without hiding the question */
   .au-totals { padding: 8px 12px; gap: 4px; bottom: 6px; }
   .au-tot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; }
-  .au-tot-grid .label { font-size: 8.5px; letter-spacing: .08em; }
+  .au-tot-grid .label { font-size: 12px; }
   .au-tot-grid b { font-size: 15px; line-height: 1.2; }
   .au-tot-foot { flex-wrap: nowrap; gap: 8px; }
   .au-tot-foot .small { font-size: 12px; line-height: 1.3; }

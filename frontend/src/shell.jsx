@@ -20,6 +20,7 @@ const PATHS = {
   "Data engine": "M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6",
   More: "M5 12h.01M12 12h.01M19 12h.01",
   Account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c.9-4 4-6 8-6s7.1 2 8 6",
+  audit: "M9 4H6a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-3M9 2.5h6v3.5H9zM8.5 13.5l2.5 2.5 4.5-5",
   search: "M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM21 21l-5.2-5.2",
   inbox: "M3 13.5h5l1.5 2.5h5l1.5-2.5h5M5.2 5h13.6L21 13.5V19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5.5z",
   menu: "M4 7h16M4 12h16M4 17h16",
@@ -43,6 +44,9 @@ const ADMIN_ITEMS = [
   ["Onboarding", "/admin/onboarding", "Mark paid, setup checklists, calls and links members see"], ["Engine Audit", "/admin/audit", "Everyone's Engine Audit"],
 ];
 
+/** Pages with their own line in the left menu, instead of sitting inside a section. */
+const OWN_LINE = ["/audit"];
+
 /** Every page this person can see, flat: [{label, path, group, what, locked, tier_name}]. Admin pages first for admins. */
 export function allPages(me) {
   const admin = me.user.role === "admin" ? ADMIN_ITEMS.map(([label, path, what]) => ({ key: `a-${path}`, label, path, what, group: "Admin" })) : [];
@@ -55,7 +59,7 @@ export function allPages(me) {
       ? [{ key: "templates", label: "Your coach", path: "/templates", what: "Your coach, their notes and what they changed", group: "Your coach" }] : [];
   const engines = (me.menu || []).filter((g) => g.engine).map((g) => ({ key: `engine-${g.section}`, label: g.group, path: `/engine/${g.section}`,
     what: (me.engines || []).find((e) => e.key === g.section)?.blurb, group: g.group, overview: true }));
-  return [...staff, ...admin, ...ready, ...(me.menu || []).flatMap(({ group, items }) => [...engines.filter((e) => e.group === group), ...items.map((it) => ({ ...it, group }))])];
+  return [...staff, ...admin, ...ready, ...(me.menu || []).flatMap(({ group, items }) => [...engines.filter((e) => e.group === group), ...items.map((it) => ({ ...it, group: OWN_LINE.includes(it.path) ? it.label : group }))])];
 }
 
 /** The left menu: one line per section, always all of them and always in the same place. Opening one shows its pages in a row at the
@@ -65,7 +69,7 @@ export function sectionsOf(me) {
   const out = [];
   for (const p of allPages(me)) {
     let s = out.find((x) => x.label === p.group);
-    if (!s) out.push(s = { label: p.group, icon: p.group, items: [] });
+    if (!s) out.push(s = { label: p.group, icon: p.path === "/audit" ? "audit" : p.group, items: [] });
     s.items.push(p);
   }
   for (const s of out) {

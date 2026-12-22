@@ -176,3 +176,6 @@ kbd { margin-left: auto; font: 500 12px/1 var(--mono); color: var(--ivory-70); b
 .finder-item .where .lock-ico { width: 9px; height: 11px; margin-right: 4px; vertical-align: 0; }
 .lock-ico.h1 { width: .55em; height: .66em; margin-right: .3em; vertical-align: .02em; opacity: .85; }
 .lock-ico.h3 { opacity: .7; }
+
+/* short laptop screens: closer lines, so the whole menu shows without scrolling */
+@media (min-width: 901px) and (max-height: 780px) { .nav a { min-height: 36px; padding-top: 5px; padding-bottom: 5px; } .nav { gap: 1px; } }

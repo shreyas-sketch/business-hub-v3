@@ -14,7 +14,7 @@
 ---
 
 > **Update, Dec 2026 (navigation):** the menu no longer folds. Every section is one line on the left, the 6 engines carry their number, and a
-> section's pages sit in a row at the top. Each page is headed by its menu name, with its slogan as the line below. Labels, tabs and table
+> section's pages sit in a row at the top. Engine Audit has its own line. Each page is headed by its menu name, with its slogan as the line below. Labels, tabs and table
 > heads are now sentence case at 13px or more (they were 10–11px spaced capitals), so they can be read on a projector. Colours and fonts are unchanged.
 
 ## 1. How to apply

@@ -95,7 +95,7 @@ with sync_playwright() as p:
     check("admin menu: every admin page opens", admin_menu)
     def steady():
         c = new_page(b, "steady"); otp_login(c, "9820000001"); c.wait_for_url("**/home")
-        before = c.locator(".nav a").all_inner_texts(); c.locator(".nav a").nth(3).click(); expect(c.locator(".pagebar")).to_be_visible()
+        before = c.locator(".nav a").all_inner_texts(); c.locator(".nav a:has-text('Structure'), .nav a:has-text('Lead')").first.click(); expect(c.locator(".pagebar")).to_be_visible()
         assert c.locator(".nav a").all_inner_texts() == before
     check("the menu stays the same on every page, and a section shows its pages at the top", steady)
 
