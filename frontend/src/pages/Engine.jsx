@@ -33,22 +33,14 @@ function AuditResult({ engine }) {
 
 export default function Engine() {
   const { key } = useParams();
-  const { me, nav } = useHub();
+  const { me } = useHub();
   const engines = me.engines || [];
   const eng = engines.find((e) => e.key === key);
   const section = (me.menu || []).find((g) => g.section === key);
   if (!eng) return <Navigate to={me.landing || "/dashboard"} replace />;
   const items = section?.items || [];
   return (
-    <Sheet kicker={`${eng.label} engine`} id={`EN-0${engines.indexOf(eng) + 1}`} pillar={`${eng.label} engine`}
-      title={<>The {eng.label.toLowerCase()} <em>engine</em>.</>} sub={eng.blurb}>
-      <div className="engine-strip" aria-label="The 6 engines">
-        {engines.map((e) => (
-          <Link key={e.key} to={`/engine/${e.key}`} className={`${e.key === key ? "on" : ""} ${e.open ? "" : "shut"}`}>
-            <b>{e.label}</b><span className="small muted">{e.open ? "Open" : `Day ${e.day}`}</span>
-          </Link>
-        ))}
-      </div>
+    <Sheet kicker={`${eng.label} engine`} title={eng.blurb}>
       {!eng.open && (
         <div className="panel active">
           <span className="label">Opens on Day {eng.day}</span>
@@ -57,17 +49,12 @@ export default function Engine() {
       )}
       <AuditLine engine={key} />
       <div className="engine-cards">
-        {items.map((it) => (
-          <div key={it.key} className="engine-card">
-            <h3>{it.locked && <LockIcon className="h3" />}{it.label}</h3>
-            <p className="muted">{me.feature_info?.[it.key]?.what}</p>
-            <div className="row">
-              {!it.locked ? <button className="btn primary sm" onClick={() => nav(it.path)}>Open</button>
-                : it.lock === "day" ? <span className="small muted"><LockIcon />Opens on Day {it.opens_day}</span>
-                : <button className="btn money sm" onClick={() => nav("/plans")}><LockIcon />Part of Membership</button>}
-            </div>
-          </div>
-        ))}
+        {items.map((it) => {
+          const body = <><h3>{it.locked && <LockIcon className="h3" />}{it.label}</h3><p className="muted">{me.feature_info?.[it.key]?.what}</p></>;
+          return !it.locked ? <Link key={it.key} to={it.path} className="engine-card">{body}<span className="go">Open</span></Link>
+            : it.lock === "day" ? <div key={it.key} className="engine-card shut">{body}<span className="small">Opens on Day {it.opens_day}</span></div>
+            : <Link key={it.key} to="/plans" className="engine-card shut">{body}<span className="go">Part of Membership</span></Link>;
+        })}
         {!items.length && <p className="muted">Nothing in this engine is switched on right now.</p>}
       </div>
     </Sheet>

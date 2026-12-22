@@ -11,7 +11,7 @@
   cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
 .crm-chip:hover { border-color: var(--ivory-35); color: var(--ivory); }
 .crm-chip.on { border-color: var(--gold); color: var(--gold); background: var(--gold-wash); }
-.crm-chip .ord { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); color: #14151A; font-size: 11px; font-weight: 800; }
+.crm-chip .ord { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); color: #14151A; font-size: 12px; font-weight: 800; }
 .crm-chip.x { padding-right: 8px; }
 .crm-chip.x button { background: none; border: 0; color: inherit; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px; }
 .crm-seg { display: inline-flex; border: 1px solid var(--hairline); border-radius: 999px; overflow: hidden; width: fit-content; max-width: 100%; }
@@ -22,8 +22,8 @@
 /* ── the stage strip and editor ── */
 .crm-strip { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .crm-strip .st { border: 1px solid var(--hairline); border-radius: 8px; padding: 6px 10px; font-size: 13px; display: grid; gap: 1px; }
-.crm-strip .st small { color: var(--ivory-35); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
-.crm-strip .arrow { color: var(--ivory-35); }
+.crm-strip .st small { color: var(--ivory-55); font-size: 13px; letter-spacing: 0; }
+.crm-strip .arrow { color: var(--ivory-55); }
 .crm-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200px) auto; gap: 8px; align-items: center; }
 .crm-edit-row .btns { display: flex; gap: 4px; }
 .crm-icon { min-width: 36px; min-height: 36px; border: 1px solid var(--hairline); background: transparent; color: var(--ivory-70); border-radius: 10px; cursor: pointer; font-size: 15px; }
@@ -44,7 +44,7 @@
 .crm-col.over { border-color: var(--gold); background: var(--gold-wash); }
 .crm-col-head { display: grid; gap: 2px; padding: 2px 4px 6px; border-bottom: 1px solid var(--hairline); }
 .crm-col-head b { font: 700 14px/1.3 var(--head); color: var(--ivory); }
-.crm-col-head .ff { font-size: 10px; text-transform: uppercase; letter-spacing: .1em; color: var(--ivory-35); }
+.crm-col-head .ff { font-size: 13px; letter-spacing: 0; color: var(--ivory-55); }
 .crm-col-head .n { font-size: 12px; color: var(--ivory-70); }
 .crm-card { background: var(--panel-raised); border: 1px solid var(--hairline); border-radius: 12px; padding: 10px 12px; display: grid; gap: 5px;
   cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; min-width: 0; }
@@ -56,7 +56,7 @@
 .crm-due { color: var(--ivory-70); }
 .crm-due.today { color: var(--gold); font-weight: 700; }
 .crm-due.over { color: var(--alert); font-weight: 700; }
-.crm-drop { border: 1px dashed var(--hairline); border-radius: 10px; padding: 14px; text-align: center; font-size: 12px; color: var(--ivory-35); }
+.crm-drop { border: 1px dashed var(--hairline); border-radius: 10px; padding: 14px; text-align: center; font-size: 12px; color: var(--ivory-55); }
 
 /* ── list rows ── */
 .crm-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
@@ -66,7 +66,7 @@
 .crm-row .who { display: grid; gap: 2px; min-width: 0; }
 .crm-row .who b, .crm-row .who span { overflow-wrap: anywhere; }
 .crm-tags { display: flex; flex-wrap: wrap; gap: 4px; }
-.crm-tag { border: 1px solid var(--teal-line); color: var(--teal); border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; }
+.crm-tag { border: 1px solid var(--teal-line); color: var(--teal); border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 700; }
 
 /* ── the deal drawer ── */
 .crm-drawer { position: fixed; z-index: 41; top: 0; right: 0; bottom: 0; width: min(500px, 100vw); background: var(--bg); border-left: 1px solid var(--hairline);
@@ -113,5 +113,5 @@
 .crm-tag.crm-ext { border-color: rgba(110,168,254,.45); color: #9cc3ff; }
 .crm-ext-fields { margin: 0; display: grid; gap: 8px; }
 .crm-ext-fields div { display: grid; grid-template-columns: minmax(110px, 38%) minmax(0, 1fr); gap: 10px; font-size: 13.5px; }
-.crm-ext-fields dt { color: var(--ivory-35); }
+.crm-ext-fields dt { color: var(--ivory-55); }
 .crm-ext-fields dd { margin: 0; overflow-wrap: anywhere; }

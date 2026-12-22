@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 
 /* Line icons, one per menu section, plus the few the shell needs. 24-unit grid, drawn with the text colour. */
 const PATHS = {
@@ -53,7 +53,81 @@ export function allPages(me) {
   const ready = me.viewing ? [{ key: "templates", label: "Industry templates", path: "/templates", what: "Ready-made content for this client's industry", group: "Ready-made" }]
     : me.user.role !== "admin" && ["owner", "manager"].includes(me.workspace?.role)
       ? [{ key: "templates", label: "Your coach", path: "/templates", what: "Your coach, their notes and what they changed", group: "Your coach" }] : [];
-  return [...staff, ...admin, ...ready, ...(me.menu || []).flatMap(({ group, items }) => items.map((it) => ({ ...it, group })))];
+  const engines = (me.menu || []).filter((g) => g.engine).map((g) => ({ key: `engine-${g.section}`, label: g.group, path: `/engine/${g.section}`,
+    what: (me.engines || []).find((e) => e.key === g.section)?.blurb, group: g.group, overview: true }));
+  return [...staff, ...admin, ...ready, ...(me.menu || []).flatMap(({ group, items }) => [...engines.filter((e) => e.group === group), ...items.map((it) => ({ ...it, group }))])];
+}
+
+/** The left menu: one line per section, always all of them and always in the same place. Opening one shows its pages in a row at the
+    top (PageBar), so every page is two clicks away: "Lead on the left, then Website at the top".
+    [{label, icon, number (the 6 engines), to, items, day (opens on a later event day), waiting}] */
+export function sectionsOf(me) {
+  const out = [];
+  for (const p of allPages(me)) {
+    let s = out.find((x) => x.label === p.group);
+    if (!s) out.push(s = { label: p.group, icon: p.group, items: [] });
+    s.items.push(p);
+  }
+  for (const s of out) {
+    const g = (me.menu || []).find((x) => x.group === s.label && x.engine);
+    if (g) {
+      const i = (me.engines || []).findIndex((e) => e.key === g.section);
+      s.number = i + 1; s.short = me.engines?.[i]?.label; s.day = me.engines?.[i]?.open === false ? g.day : null;
+    }
+    s.account = (me.menu || []).some((x) => x.group === s.label && x.section === "account");
+    if (s.items.length === 1 && !s.account) s.short = s.items[0].label;
+    s.to = (s.items.find((it) => !it.locked) || s.items[0]).path;
+    s.waiting = s.items.reduce((n, it) => n + waitingOn(me, it), 0);
+  }
+  return out;
+}
+
+/** What's waiting on a page: messages to send, open tasks. */
+const waitingOn = (me, it) => (it.path === "/approvals" ? me.approvals_waiting : it.path === "/tasks" ? me.my_open_tasks : 0) || 0;
+
+/** The current section's pages, in a row under the top bar. Locked ones wait behind one button, as they always did. */
+export function PageBar({ me, section, here }) {
+  const [showLocked, setShowLocked] = useState(false);
+  const row = useRef(null);
+  useEffect(() => { setShowLocked(false); }, [section.label]);
+  useEffect(() => {      // on a phone the row scrolls sideways: bring the page you're on into view, without moving the page itself
+    const el = row.current; const on = el?.querySelector(".on");
+    if (on) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
+  }, [here?.path, section.label]);
+  const open = section.items.filter((it) => !it.locked);
+  const locked = section.items.filter((it) => it.locked);
+  // a locked page you're on, and pages that open on a later event day, show without asking
+  const shown = showLocked || !open.some((it) => !it.overview) ? locked : locked.filter((it) => it.lock === "day" || it.path === here?.path);
+  const rest = locked.length - shown.length;
+  const link = (it) => {
+    const n = waitingOn(me, it);
+    return (
+      <NavLink key={it.key} to={it.path} className={`${here?.path === it.path ? "on" : ""} ${it.locked ? "locked" : ""}`} aria-current={here?.path === it.path ? "page" : undefined}
+        title={it.locked && it.lock !== "day" ? (me.ui?.menu === "engines" ? "Part of OwnerDesk Membership" : `Unlocks with ${it.tier_name}`) : it.sub || undefined}>
+        {it.locked && <LockIcon />}{it.overview ? "Overview" : it.label}
+        {it.locked && <span className="sr-only"> (locked)</span>}
+        {it.lock === "day" && it.locked && <span className="tier">Day {it.opens_day}</span>}
+        {n > 0 && <span className="count" aria-label={`${n} waiting`}>{n}</span>}
+        {it.path === "/leads" && me.progress?.first_lead && <span className="dot" aria-hidden="true" />}
+      </NavLink>
+    );
+  };
+  return (
+    <nav className="pagebar" aria-label={`Pages in ${section.label}`} ref={row}>
+      {open.map(link)}{shown.map(link)}
+      {rest > 0 && <button type="button" onClick={() => setShowLocked(true)}><LockIcon />Show {rest} locked</button>}
+      {showLocked && <button type="button" onClick={() => setShowLocked(false)}>Hide locked</button>}
+      {section.account && <OutsideLinks me={me} />}
+    </nav>
+  );
+}
+
+/** The WhatsApp community and email support, when the team has set them. */
+export function OutsideLinks({ me, ...p }) {
+  return <>
+    {me.links?.community_link && <a href={me.links.community_link} target="_blank" rel="noopener noreferrer" {...p}>WhatsApp community</a>}
+    {me.links?.support_email && <a href={`mailto:${me.links.support_email}`} {...p}>Email support</a>}
+  </>;
 }
 
 /** The page the address belongs to: an exact path first, then the longest one it sits under ("/inquiries/new" → Inquiries). */

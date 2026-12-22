@@ -41,7 +41,7 @@
 .at-counts, .at-min { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
 .at-counts th, .at-counts td, .at-min th, .at-min td { padding: 7px 0; border-top: 1px solid var(--hairline); text-align: right;
   font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.at-counts thead th, .at-min thead th { border-top: 0; font: 500 10.5px/1.2 var(--body); letter-spacing: .1em; text-transform: uppercase;
+.at-counts thead th, .at-min thead th { border-top: 0; font: 500 10.5px/1.2 var(--body); letter-spacing: 0;
   color: var(--ivory-70); padding-top: 0; }
 .at-counts tbody th, .at-min tbody th { text-align: left; font-weight: 500; color: var(--ivory-70); padding-right: 8px; }
 .at-counts td { color: var(--ivory); font-weight: 700; font-size: 15px; }

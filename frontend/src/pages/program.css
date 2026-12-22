@@ -35,8 +35,8 @@
 
 /* ── Customer portfolio: return vs effort ── */
 .pg-quad-wrap { display: grid; grid-template-columns: 22px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 6px; }
-.pg-quad-y { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; font: 500 10px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--grey); }
-.pg-quad-x { grid-column: 2; display: flex; justify-content: space-between; font: 500 10px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--grey); }
+.pg-quad-y { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; font: 500 13px/1 var(--body); letter-spacing: 0; color: var(--grey); }
+.pg-quad-x { grid-column: 2; display: flex; justify-content: space-between; font: 500 13px/1 var(--body); letter-spacing: 0; color: var(--grey); }
 .pg-quad { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 1fr 1fr; border: 1px solid var(--ink-line); border-radius: 12px; }
 .pg-quad > div { min-height: 150px; padding: 14px; display: grid; gap: 8px; align-content: start; border-right: 1px solid var(--ink-line); border-bottom: 1px solid var(--ink-line); min-width: 0; }
 .pg-quad > div:nth-child(2n) { border-right: 0; }
@@ -54,7 +54,7 @@
 .pg-board { min-width: 0; }
 .pg-board .kanban { grid-auto-columns: minmax(170px, 1fr); }
 .pg-board .kcol-head { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--ink-line); }
-.pg-board .kcol-head .n { font: 400 11px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--grey); }
+.pg-board .kcol-head .n { font: 400 13px/1 var(--body); letter-spacing: 0; color: var(--grey); }
 .pg-board .kcard .msg-line { font-size: 13px; color: var(--grey); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .pg-board .kcard .val { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; align-items: center; }
 .pg-board .kcard .val .input { padding-left: 8px; padding-right: 4px; min-width: 0; width: 100%; -moz-appearance: textfield; }

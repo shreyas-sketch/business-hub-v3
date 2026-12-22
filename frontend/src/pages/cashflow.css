@@ -13,7 +13,7 @@
 .cf-chart .zero { stroke: var(--grey); stroke-width: 1; }
 .cf-chart .buffer { stroke: var(--amber); stroke-width: 1; stroke-dasharray: 4 4; opacity: .7; }
 .cf-chart .hit { fill: transparent; cursor: pointer; }
-.cf-axis { display: flex; justify-content: space-between; font: 500 10px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--grey); }
+.cf-axis { display: flex; justify-content: space-between; font: 500 13px/1 var(--body); letter-spacing: 0; color: var(--grey); }
 .cf-read { min-height: 40px; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; font-size: 14px; }
 .cf-read b { font: 700 20px/1 var(--head); font-variant-numeric: tabular-nums; }
 .cf-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--grey); }

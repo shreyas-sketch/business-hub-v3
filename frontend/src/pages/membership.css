@@ -16,8 +16,8 @@
 .radar { width: 100%; max-width: 470px; height: auto; display: block; margin: 0 auto; overflow: visible; }
 .radar .ring { fill: none; stroke: var(--slate); stroke-width: 1; opacity: .7; }
 .radar .axis { stroke: var(--slate); stroke-width: 1; opacity: .7; }
-.radar .lbl { fill: var(--grey); font: 500 11px var(--body); letter-spacing: .06em; text-transform: uppercase; }
-.radar .tick { fill: var(--slate); font: 400 10px var(--body); }
+.radar .lbl { fill: var(--grey); font: 500 13px var(--body); letter-spacing: 0; }
+.radar .tick { fill: var(--slate); font: 400 12px var(--body); }
 .radar .now { fill: rgba(201, 168, 76, .10); stroke: var(--aqua); stroke-width: 2; stroke-linejoin: round; }
 .radar .prev { fill: none; stroke: var(--grey); stroke-width: 2; stroke-dasharray: 6 4; stroke-linejoin: round; }
 .radar .dot { fill: var(--aqua); stroke: var(--ink-raised); stroke-width: 2; }
@@ -50,8 +50,8 @@
 .wk .hit { fill: transparent; }
 .wk .slot:hover .hit { fill: rgba(242, 238, 230, .04); }
 .wk .slot:hover .col { fill: var(--gold-light); }
-.wk text { fill: var(--grey); font: 400 10px var(--body); }
-.wk .val { fill: var(--paper); font: 500 11px var(--body); }
+.wk text { fill: var(--grey); font: 400 12px var(--body); }
+.wk .val { fill: var(--paper); font: 500 12px var(--body); }
 
 /* ── Bots ── */
 .tpl { text-align: left; background: var(--ink); border: 1px solid var(--ink-line); color: var(--paper); padding: 14px; cursor: pointer; display: grid; gap: 4px; font: inherit; border-radius: 12px; }

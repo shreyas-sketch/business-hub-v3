@@ -21,8 +21,9 @@ export default function Home() {
   const [score] = useMaybe(owner && me.features.business_score ? "/score" : null);
   const latest = score?.latest;
 
+  const brain = me.feature_info?.business_brain?.label || "Knowledge Hub";   // the same name the menu uses
   const steps = [
-    ["profile", "Structure", "Business Brain", "/start", me.progress.profile],
+    ["profile", "Structure", brain, "/start", me.progress.profile],
     ["brand", "Structure", "Brand message", "/brand", me.progress.brand],
     ["site_live", "Systems", "Website live", "/website", me.progress.site_live],
     ["first_lead", "Systems", "First lead", "/leads", me.progress.first_lead],
@@ -30,9 +31,9 @@ export default function Home() {
   ];
   const nextIdx = steps.findIndex((s) => !s[4]);
   const next = nextIdx === -1 ? null : {
-    profile: { title: <>Set up your <em>Business Brain</em>.</>, text: "Read it from your website, say it in a voice note, or answer four short questions. Everything the AI writes comes from it.", to: "/start", cta: "Set up my business" },
+    profile: { title: <>Set up your <em>{brain}</em>.</>, text: "Read it from your website, say it in a voice note, or answer four short questions. Everything the AI writes comes from it.", to: "/start", cta: "Set up my business" },
     brand: { title: <>Choose your <em>brand message</em>.</>, text: "Three options are waiting. Pick one and edit it — it becomes your website headline.", to: "/brand", cta: "Choose brand message" },
-    site_live: { title: <>Put your website <em>live</em>.</>, text: "The AI writes it from your Business Brain. Check it, then publish — inquiries go straight to your WhatsApp.", to: "/website", cta: "Build my website" },
+    site_live: { title: <>Put your website <em>live</em>.</>, text: "The AI writes it from what you told us. Check it, then publish — inquiries go straight to your WhatsApp.", to: "/website", cta: "Build my website" },
     first_lead: me.features.launch_kit && owner
       ? { title: <>Get your first <em>lead</em>.</>, text: "Post your WhatsApp Status poster, send your visiting card and put the QR stand on your counter. Customers fill the form; you get an alert.", to: "/launch-kit", cta: "Open my launch kit" }
       : { title: <>Get your first <em>lead</em>.</>, text: "Share your website link on WhatsApp Status, your groups and your Google listing. Customers fill the form; you get an alert.", to: "/website", cta: "Share my website" },
@@ -55,7 +56,7 @@ export default function Home() {
   ].filter(Boolean);
 
   return (
-    <Sheet kicker="Today"
+    <Sheet
       title={nextIdx === -1 ? <>Your hub is <em>working</em>.</> : <>{first ? `${first}, here's` : "Here's"} your next <em>step</em>.</>}
       sub={nextIdx === -1 ? `${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}. Here's what needs you today.` : null}>
       {me.notices.length > 0 && (
@@ -102,9 +103,9 @@ export default function Home() {
           )}
 
           <div className={`progress ${steps.length === 5 ? "five" : ""}`} aria-label="Getting started">
-            {steps.map(([k, pillar, label, to, done], i) => (
+            {steps.map(([k, , label, to, done], i) => (
               <Link key={k} to={to} className={done ? "done" : i === nextIdx ? "now" : ""} style={{ color: "inherit", textDecoration: "none" }}>
-                <span className="state">{done ? "Done" : i === nextIdx ? "Next" : pillar}</span>
+                <span className="state">{i + 1}. {done ? "Done" : i === nextIdx ? "Do this next" : "To do"}</span>
                 <span>{label}</span>
               </Link>
             ))}
@@ -112,7 +113,7 @@ export default function Home() {
 
           {shortcuts.length > 0 && (
             <div className="stack" style={{ gap: 10 }}>
-              <span className="label">Open</span>
+              <span className="label">Go to</span>
               <div className="shortcuts">
                 {shortcuts.map(([, it]) => <Link key={it.key} to={it.path}>{it.label}</Link>)}
               </div>

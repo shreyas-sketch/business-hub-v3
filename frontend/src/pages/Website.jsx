@@ -438,7 +438,7 @@ export default function Website() {
       <DomainPanel />
       <PromptEditor dirty={dirty} saveFirst={save} onApplied={async () => { await reload(); setFrame((f) => f + 1); }} />
       {((live && dirty) || slugChanged) && (
-        <div className="panel row between" role="status" style={{ position: "sticky", top: 12, zIndex: 5, borderColor: "var(--amber)" }}>
+        <div className="panel row between" role="status" style={{ position: "sticky", top: "calc(var(--stick) + 12px)", zIndex: 5, borderColor: "var(--amber)" }}>
           <span className="small">{live && dirty ? "You have changes that aren't on your live website yet." : "Your new web address isn't saved yet."}</span>
           <Busy className="btn primary sm" run={async () => { await save(); toast(live ? "Saved. Your live website is updated." : "Saved"); }}>Save changes</Busy>
         </div>
@@ -499,7 +499,7 @@ export default function Website() {
           </div>
           <InviteLine />
         </div>
-        <div style={{ position: "sticky", top: 20 }}>
+        <div style={{ position: "sticky", top: "calc(var(--stick) + 20px)" }}>
           <div className="row between">
             <span className="label">Preview{live ? " · live" : " · only you can see this"}</span>
             {!live && (dirty || autoState) && (

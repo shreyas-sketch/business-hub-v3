@@ -9,7 +9,7 @@
 .ex-form .ex-big { font: 700 24px/1.1 var(--head); font-variant-numeric: tabular-nums; }
 .ex-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .ex-chip { min-height: 38px; padding: 0 16px; border: 1px solid var(--ink-line); background: var(--ink); color: var(--grey); border-radius: 999px;
-  font: 500 12px/1 var(--body); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
+  font: 500 13px/1 var(--body); letter-spacing: 0; cursor: pointer; white-space: nowrap; }
 .ex-chip:hover { color: var(--paper); border-color: var(--slate); }
 .ex-chip[aria-pressed="true"] { border-color: var(--aqua); color: var(--aqua); background: var(--aqua-shadow); }
 .ex-chip:disabled { opacity: .45; cursor: default; }
@@ -23,7 +23,7 @@
 
 .ex-list section { display: grid; }
 .ex-day { display: flex; justify-content: space-between; gap: 12px; padding: 18px 0 8px; border-bottom: 1px solid var(--slate);
-  font: 500 11px/1.2 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--grey); }
+  font: 500 13px/1.2 var(--body); letter-spacing: 0; color: var(--grey); }
 .ex-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; padding: 14px 0; border-bottom: 1px solid var(--ink-line); align-items: start; }
 .ex-row.editing { display: block; padding: 16px 0; }
 .ex-row .who { min-width: 0; overflow-wrap: anywhere; }

@@ -13,14 +13,14 @@
 /* ── Quotation line items ── */
 .rb-lines { display: grid; gap: 8px; }
 .rb-line { display: grid; grid-template-columns: minmax(0, 3fr) 72px 76px minmax(90px, 1.2fr) 82px minmax(90px, 1fr) 36px; gap: 8px; align-items: center; }
-.rb-line.head span { font: 500 10px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--grey); }
+.rb-line.head span { font: 500 13px/1 var(--body); letter-spacing: 0; color: var(--grey); }
 .rb-line .input, .rb-line .select { padding: 9px 10px; }
 .rb-line .amt { text-align: right; font-variant-numeric: tabular-nums; }
 .rb-line.zero .rate { border-color: var(--amber); }
 /* the shared voice-note box ends with a hint written for SOPs; the quotation page gives its own */
 .rb-voice { display: grid; gap: 8px; }
 .rb-cell { display: grid; gap: 4px; min-width: 0; }
-.rb-cell > span { display: none; font: 500 10px/1.2 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--grey); }
+.rb-cell > span { display: none; font: 500 13px/1.2 var(--body); letter-spacing: 0; color: var(--grey); }
 .rb-x { width: 34px; height: 34px; border: 1px solid var(--ink-line); background: transparent; color: var(--grey); cursor: pointer; border-radius: 50%; font-size: 16px; line-height: 1; }
 .rb-x:hover { color: var(--paper); border-color: var(--slate); }
 .rb-totals { display: grid; gap: 4px; justify-self: end; min-width: min(280px, 100%); }

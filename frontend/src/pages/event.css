@@ -2,7 +2,7 @@
 .ev.ev-wide { max-width: 1180px; }
 .ev .d1-sheet { gap: 20px; }
 .ev-indent { border-left: 2px solid var(--ink-line); padding-left: 14px; }
-.ev-gst { letter-spacing: .08em; text-transform: uppercase; }
+.ev-gst { letter-spacing: 0; }
 .ev-gst.ok { border-color: var(--aqua-deep); }
 .ev-taps { border-top: 1px solid var(--ink-line); }
 .ev-taps .fr-q .label { color: var(--paper); text-transform: none; letter-spacing: 0; font-size: 14px; }

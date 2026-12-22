@@ -19,7 +19,7 @@
 .pv-desk-box iframe { border: 0; width: 1280px; height: 800px; transform-origin: 0 0; display: block; background: #fff; }
 .pv-phone-box { width: 410px; max-width: 100%; height: 760px; max-height: 76vh; box-sizing: border-box; border: 10px solid #111; border-radius: 34px; overflow: hidden; background: #fff; }
 .pv-phone-box iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff; }
-.pv-tag { font: 500 11px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--grey); }
+.pv-tag { font: 500 13px/1 var(--body); letter-spacing: 0; color: var(--grey); }
 @media (max-width: 900px) {
   .pv { inset: 1vh 1vw; padding: 10px; }
   .pv-stage { grid-template-columns: 1fr; }
@@ -35,7 +35,7 @@
 .ms-built { display: grid; grid-template-columns: 120px 1fr; gap: 16px; align-items: start; min-width: 0; }
 .ms-built img { width: 120px; height: 120px; object-fit: cover; border-radius: 12px; border: 1px solid var(--ink-line); display: block; }
 .ms-steps { display: flex; flex-wrap: wrap; gap: 8px; }
-.ms-step { font: 500 11px/1 var(--body); letter-spacing: .1em; text-transform: uppercase; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--ink-line); color: var(--grey); }
+.ms-step { font: 500 13px/1 var(--body); letter-spacing: 0; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--ink-line); color: var(--grey); }
 .ms-step.on { border-color: var(--aqua); color: var(--aqua); }
 .ms-step.done { color: var(--paper); }
 @media (max-width: 640px) {

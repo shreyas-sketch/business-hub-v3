@@ -1,8 +1,8 @@
-import React, { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { Navigate, NavLink, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { api, rupees, setChangedHandler, setLimitHandler, setLockedHandler, localPhone, tokenSpan } from "./api.js";
 import { Copy, Gate, HubCtx, LockIcon, Logo, Modal } from "./ui.jsx";
-import { Finder, Icon, allPages, findPage, rememberPage } from "./shell.jsx";
+import { Finder, Icon, OutsideLinks, PageBar, allPages, findPage, rememberPage, sectionsOf } from "./shell.jsx";
 import { TemplateSlot, ViewBanner } from "./templates.jsx";
 import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
@@ -148,85 +148,20 @@ const PAGES = [
   ["/templates", Templates, null, "manager"],
 ];
 
-const NAV_KEY = "ah_nav_open";
-const readNav = () => { try { return JSON.parse(localStorage.getItem(NAV_KEY) || "{}"); } catch { return {}; } };
-
-/** The menu: groups fold, usable pages first, locked ones tucked under "N more", and the current page's group always open. */
-function Nav({ me, pathname }) {
-  const [saved, setSaved] = useState(readNav);
-  const toggle = (key, value) => setSaved((cur) => {
-    const next = { ...cur, [key]: value };
-    try { localStorage.setItem(NAV_KEY, JSON.stringify(next)); } catch { /* private mode: just this visit */ }
-    return next;
-  });
-  const isOn = (path) => (path === "/admin" ? pathname === "/admin" : pathname === path || pathname.startsWith(path + "/"));
-  const admin = me.user.role === "admin" ? [{ group: "Admin", items: [
-    { key: "a-pulse", label: "Pulse", path: "/admin" }, { key: "a-reports", label: "Reports", path: "/admin/reports" },
-    { key: "a-features", label: "Features & plans", path: "/admin/features" },
-    { key: "a-event", label: "Live event", path: "/admin/event" }, { key: "a-day1", label: "Day-1 reports", path: "/admin/day1" },
-    { key: "a-calls", label: "Manage member calls", path: "/admin/calls" }, { key: "a-rec", label: "Manage recordings", path: "/admin/recordings" },
-    { key: "a-compliance", label: "Compliance rules", path: "/admin/compliance" }, { key: "a-email", label: "Email", path: "/admin/email" },
-    { key: "a-onboarding", label: "Onboarding", path: "/admin/onboarding" }, { key: "a-audit", label: "Engine Audit", path: "/admin/audit" }] }] : [];
-  // v2.5: coaches, the template library and owners' hubs (admins); a coach's own login has only their clients
-  const staff = me.user.role === "coach" ? [{ group: "Coach", items: [{ key: "c-clients", label: "My clients", path: "/coach" }] }]
-    : me.user.role === "admin" ? [{ group: "Coaches & templates", items: [
-      { key: "a-hubs", label: "Owners' hubs", path: "/coach" }, { key: "a-coaches", label: "Coaches", path: "/admin/coaches" },
-      { key: "a-templates", label: "Industry templates", path: "/admin/templates" }] }, ...admin] : [];
-  // v2.5: a coach or admin looking at a client's hub picks the industry and uses its templates; the owner and their managers see
-  // only "Your coach" (the coach, their notes and what was changed) — never the templates
-  const ready = me.viewing ? [{ group: "Ready-made", items: [{ key: "templates", label: "Industry templates", path: "/templates" }] }]
-    : me.user.role !== "coach" && me.user.role !== "admin" && ["owner", "manager"].includes(me.workspace.role)
-      ? [{ group: "Your coach", items: [{ key: "templates", label: "Your coach", path: "/templates" }] }] : [];
-  // v2.3: each engine's own page comes first in its group; an engine that opens on a later event day says so
-  const groups = [...staff, ...ready, ...(me.user.role === "coach" ? [] : me.menu || []).map((g) => (g.engine
-    ? { ...g, items: [{ key: `engine-${g.section}`, label: `About the ${g.group}`, path: `/engine/${g.section}` }, ...g.items] } : g))];
-  const shut = (g) => (g.engine ? (me.engines || []).find((x) => x.key === g.section && !x.open) : null);
-  const usable = groups.reduce((n, g) => n + g.items.filter((it) => !it.locked).length, 0);
-  const crowded = usable > 24; // with most of the menu unlocked, start with only the current group and Start open
-
+/** The left menu: Home, then every section, one line each. Nothing folds or moves, so a speaker can point at it. */
+function Nav({ me, sections, current, atHome, onPick }) {
   return (
     <nav className="nav" aria-label="Main">
-      {groups.map((g, gi) => {
-        const { group, items, section } = g;
-        const later = shut(g);
-        const open_ = items.filter((it) => !it.locked);
-        const locked = items.filter((it) => it.locked);
-        const here = items.some((it) => isOn(it.path));
-        const byDefault = gi < staff.length || (crowded ? here || group === "Start" : open_.length > 0 || here);
-        const expanded = here || (saved[group] ?? byDefault);
-        const showLocked = saved[`${group}:locked`] ?? false;
-        const link = (it) => (
-          <NavLink key={it.key} to={it.path} end={it.path === "/admin"} className={({ isActive }) => `${isActive ? "on" : ""} ${it.locked ? "locked" : ""}`}>
-            <span>{it.label}{it.sub && <small className="nav-sub">{it.sub}</small>}</span>
-            {it.locked && it.lock === "day" ? <span className="tier" title={`Opens on Day ${it.opens_day} of the event`}><LockIcon />Day {it.opens_day}</span>
-              : it.locked ? <span className="nav-lock" role="img" aria-label="Locked"
-                  title={me.ui?.menu === "engines" ? "Part of OwnerDesk Membership" : `Unlocks with ${it.tier_name}`}><LockIcon /></span>
-              : it.path === "/approvals" && me.approvals_waiting ? <span className="count" aria-label={`${me.approvals_waiting} waiting`}>{me.approvals_waiting}</span>
-              : it.path === "/tasks" && me.my_open_tasks ? <span className="count" aria-label={`${me.my_open_tasks} open`}>{me.my_open_tasks}</span>
-              : it.path === "/leads" && me.progress.first_lead ? <span className="dot" aria-hidden="true" /> : null}
-          </NavLink>
-        );
+      {me.user.role !== "coach" && <NavLink to={me.landing || "/home"} className={atHome ? "on" : ""} aria-current={atHome ? "page" : undefined} onClick={onPick}><Icon name="Start" /><span>Home</span></NavLink>}
+      {sections.map((s) => {
+        const on = !atHome && current === s;
         return (
-          <div key={group} className={`nav-group ${expanded ? "open" : ""}`}>
-            <button type="button" className="group" aria-expanded={expanded} onClick={() => !here && toggle(group, !expanded)} disabled={here}>
-              <span><Icon name={group} />{group}</span>
-              <span className="meta">{later ? <span className="tier" title={`Opens on Day ${g.day} of the event`}>Day {g.day}</span>
-                : !expanded && <span className="n">{open_.length || items.length}</span>}{!here && <i className="chev" aria-hidden="true" />}</span>
-            </button>
-            {expanded && (
-              <div className="items">
-                {open_.map(link)}
-                {locked.length > 0 && (open_.length === 0 || showLocked || locked.some((it) => isOn(it.path))
-                  ? <>{locked.map(link)}{open_.length > 0 && <button type="button" className="more" onClick={() => toggle(`${group}:locked`, false)}>Hide locked</button>}</>
-                  : <button type="button" className="more" onClick={() => toggle(`${group}:locked`, true)} title="Pages that unlock on a bigger plan"><LockIcon />Show {locked.length} locked</button>)}
-                {section === "account" && me.links?.community_link && (
-                  <a href={me.links.community_link} target="_blank" rel="noopener noreferrer"><span>WhatsApp community</span><span className="muted">↗</span></a>)}
-                {section === "account" && me.links?.support_email && (
-                  <a href={`mailto:${me.links.support_email}`}><span>Email support</span><span className="muted">↗</span></a>)}
-              </div>
-            )}
-            {gi === staff.length - 1 && staff.length > 0 && <hr className="nav-rule" />}
-          </div>
+          <NavLink key={s.label} to={s.to} className={on ? "on" : ""} aria-current={on ? "true" : undefined} onClick={onPick}>
+            {s.number ? <i className="num-tag" aria-hidden="true">{s.number}</i> : <Icon name={s.icon === "Start" ? "Learn" : s.icon} />}
+            <span>{s.short || s.label}</span>
+            {s.day ? <span className="tier" title={`Opens on Day ${s.day} of the event`}>Day {s.day}</span>
+              : s.waiting > 0 ? <span className="count" aria-label={`${s.waiting} waiting`}>{s.waiting}</span> : null}
+          </NavLink>
         );
       })}
     </nav>
@@ -241,8 +176,23 @@ function Shell({ me, children }) {
   const pages = allPages(me);
   const here = findPage(pages, loc.pathname);
   useEffect(() => { setOpen(false); setAccount(false); if (here && !here.locked) rememberPage(here.path); }, [loc.pathname]);  // eslint-disable-line react-hooks/exhaustive-deps
-  // keep the current page visible in a long menu
-  useEffect(() => { document.querySelector(".nav a.on")?.scrollIntoView({ block: "nearest" }); }, [loc.pathname]);
+  const sections = sectionsOf(me);
+  const landing = me.landing || "/home";
+  const atHome = loc.pathname === landing || loc.pathname === "/home";
+  const section = here && !atHome ? sections.find((s) => s.items.some((it) => it.path === here.path)) : null;
+  const paged = section && (section.items.length > 1 || section.account);
+  // a page opened from the menu starts at its top; Back returns to where you were
+  const how = useNavigationType();
+  useEffect(() => { if (how !== "POP" && !loc.hash) window.scrollTo(0, 0); }, [loc.pathname]);  // eslint-disable-line react-hooks/exhaustive-deps
+  // things that stick on a page stick below the bars, however tall those are
+  const bars = useRef(null);
+  useEffect(() => {
+    const el = bars.current;
+    if (!el || !window.ResizeObserver) return undefined;
+    const watch = new ResizeObserver(() => document.documentElement.style.setProperty("--stick", `${el.offsetHeight + (document.querySelector(".topbar")?.offsetHeight || 0)}px`));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   // "/" or Ctrl/⌘ K opens Go to, unless someone is typing
   useEffect(() => {
     const k = (e) => {
@@ -284,7 +234,7 @@ function Shell({ me, children }) {
           {open && <button className="btn sm ghost" onClick={() => setOpen(false)}>Close</button>}
         </div>
         <button type="button" className="find-btn" onClick={() => { setOpen(false); setFinding(true); }}><Icon name="search" />Go to…<kbd>/</kbd></button>
-        <Nav me={me} pathname={loc.pathname} />
+        <Nav me={me} sections={sections} current={section} atHome={atHome} onPick={() => setOpen(false)} />
         <div className="foot">
           {me.user.role !== "coach" && <div className="runs">
             <span>{me.event ? "AI tokens for the event" : "AI tokens this month"}</span><b>{me.runs.left.toLocaleString("en-IN")} left</b>
@@ -294,10 +244,9 @@ function Shell({ me, children }) {
         </div>
       </aside>
       <main className="main">
+        <div className={`bars ${paged ? "" : "bare"}`} ref={bars}>
         <header className="appbar">
-          <nav className="crumbs" aria-label="You are here">
-            {here ? <><span>{here.group}</span><span className="sep" aria-hidden="true">/</span><b>{here.label}</b></> : <b>{name}</b>}
-          </nav>
+          <div className="crumbs">{atHome ? "Home" : section ? (section.number ? section.label : section.short || section.label) : name}</div>
           <button type="button" className="find" onClick={() => setFinding(true)}><Icon name="search" />Go to a page<kbd>/</kbd></button>
           {me.approvals_waiting > 0 && (
             <NavLink to="/approvals" className="waiting" title="Messages waiting for you to send"><b>{me.approvals_waiting}</b>Send list</NavLink>
@@ -313,11 +262,14 @@ function Shell({ me, children }) {
               <div>
                 {me.workspace.role === "owner" && !me.viewing && <NavLink to="/plans" role="menuitem">Plans & billing</NavLink>}
                 {can("business_brain") && <NavLink to="/knowledge" role="menuitem">Knowledge Hub</NavLink>}
+                <OutsideLinks me={me} role="menuitem" />
                 <button type="button" className="linkish" role="menuitem" onClick={logout}>Log out</button>
               </div>
             </div>
           )}
         </header>
+        {paged && <PageBar me={me} section={section} here={here} />}
+        </div>
         <div className="desk"><ViewBanner />{children}</div>
       </main>
       <nav className="tabbar" aria-label="Shortcuts">

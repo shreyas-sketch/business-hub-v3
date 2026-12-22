@@ -20,7 +20,7 @@
 .mi-list > div:last-child { border-bottom: 0; }
 .mi-list .who { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 4px; }
 .mi-list .amt { font: 700 19px/1.1 var(--head); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-.mi-list .amt small { display: block; font: 400 11px/1.4 var(--body); color: var(--grey); letter-spacing: .04em; margin-top: 4px; }
+.mi-list .amt small { display: block; font: 400 12px/1.4 var(--body); color: var(--grey); letter-spacing: .04em; margin-top: 4px; }
 .mi-list .acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* money still owed, by how late */
