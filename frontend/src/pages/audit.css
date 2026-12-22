@@ -55,7 +55,8 @@ details.panel summary { cursor: pointer; font-weight: 700; }
 
 @media (max-width: 900px) {
   /* compact on a phone: the totals stay on screen without hiding the question */
-  .au-totals { padding: 8px 12px; gap: 4px; bottom: 6px; }
+  /* it sticks just above the menu fixed to the bottom of the screen (.tabbar, 65px plus the phone's own bottom edge) */
+  .au-totals { padding: 8px 12px; gap: 4px; bottom: calc(73px + env(safe-area-inset-bottom, 0px)); }
   .au-tot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; }
   .au-tot-grid .label { font-size: 12px; }
   .au-tot-grid b { font-size: 15px; line-height: 1.2; }
