@@ -201,7 +201,9 @@ TEMPLATE_NICHE = {
     "printing": "manufacturing", "recruitment": "professional_services", "legal": "professional_services", "media": "photography_events",
     "publishing": "retail_shop", "telecom": "it_software", "security_facility": "home_services", "home_services": "home_services",
     "fitness": "fitness_yoga", "sports": "fitness_yoga", "astrology": "wellness", "pet_care": "home_services", "ngo": "other",
-    "waste_environment": "engineering",
+    "waste_environment": "engineering", "aerospace": "engineering", "oil_gas": "trading_wholesale", "hvac_mep": "engineering",
+    "art_crafts": "design_studio", "bpo": "professional_services", "alcohol": "trading_wholesale", "immigration": "professional_services",
+    "translation": "professional_services", "funeral": "professional_services",   # a calm page, no sale or "booking" words
 }
 
 # the Launch look's highlight colour, one of these per page (each reads with dark text)

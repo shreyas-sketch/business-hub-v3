@@ -192,7 +192,7 @@ def site_view(site: dict | None, user: dict) -> dict | None:
     out["preview_url"] = f"{settings.app_url}/s/{site['slug']}?preview=1"
     out["card_url"] = site_url(site["slug"], "/card")
     out["sites_domain"] = settings.sites_domain or None
-    out["badge"] = not plans.has(user, "badge_off")
+    out["badge"] = plans.shows_badge(user)
     out["accents"] = ACCENTS
     out["photos"] = photos_mod.resolved(site.get("photos"), f"{settings.app_url}/s/{site['slug']}")
     out["stock_photos"] = bool(settings.pexels_api_key)

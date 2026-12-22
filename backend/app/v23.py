@@ -62,7 +62,7 @@ BEHIND = {
     "crm_sync": "conversion", "gateway_invoicing": "sales", "quote_followup": "sales", "reminder_agent": "operations",
     "auto_reminders": "operations", "magic_number": "operations", "cash_flow": "operations", "voice_sop": "operations",
     "content_calendar": "brand", "brand_message": "brand", "brochures": "brand", "competitor_watch": "brand", "bank_reader": "data",
-    "whatsapp_tool": "account",
+    "whatsapp_tool": "account", "badge_off": "lead",
 }
 # Kept on at their own plan (tier untouched), in the Account menu only for owners whose plan has them. Team logins: switched
 # off, every manager and staff login of an existing Growth or LegacyWorkforce owner would be refused ("team access is paused").
@@ -153,3 +153,17 @@ async def apply_once() -> None:
     ui = await db().config.find_one({"_id": "ui"}) or {}
     if not ui.get("v23"):
         await apply("system")
+    elif not ui.get("badge_fixed"):
+        await fix_badge()
+
+
+async def fix_badge() -> None:
+    """Once, on a hub set up before 22 Dec 2026: the setup had left "No badge" out of its lists, which switched it off, so
+    paying members' websites said "Built free". Switched back on, unless an admin has changed it since."""
+    d = db()
+    if not await d.config_changes.find_one({"kind": "feature", "target": "badge_off"}):
+        feats = (await d.config.find_one({"_id": "features"}) or {}).get("overrides") or {}
+        after = _clean("badge_off", {**(feats.get("badge_off") or {}), **desired()["badge_off"]})
+        await d.config.update_one({"_id": "features"}, {"$set": {"overrides.badge_off": after, "updated_at": now()}}, upsert=True)
+    await d.config.update_one({"_id": "ui"}, {"$set": {"badge_fixed": now()}}, upsert=True)
+    await plans.load(force=True)

@@ -197,7 +197,7 @@ async def member_site(slug: str, request: Request, preview: int = 0, sent: int =
         c=site["content"], name=name, city=business.get("city", ""), accent=site.get("accent", "#1F4E79"), base=base,
         whatsapp_link=f"{base}/wa" if wa else None, email=business.get("email", ""), slug=site["slug"], sent=bool(sent),
         preview=bool(preview), live=site["status"] == "live", form_error=FORM_ERRORS.get(request.query_params.get("err", "")),
-        badge=not plans.has(owner, "badge_off"), badge_link=f"{settings.app_url}/join?ref={owner['ref_code']}&src=badge",
+        badge=plans.shows_badge(owner), badge_link=f"{settings.app_url}/join?ref={owner['ref_code']}&src=badge",
         ladder=extras["ladder"], guide=extras["guide"], logo=extras["logo"], url=site_url(site["slug"]),
         program=settings.program_name, year=now().year, photos=photos_mod.resolved(site.get("photos"), base),
         industry=business.get("industry", ""), proof=(business.get("proof") or "").strip(),
@@ -386,7 +386,7 @@ async def visiting_card(slug: str, request: Request):
     return HTMLResponse(templates.get_template("card.html").render(
         name=business.get("name", ""), brand=brand, city=business.get("city", ""), accent=site.get("accent", "#1F4E79"),
         phone=("+" + wa) if wa else "", email=business.get("email", ""), url=site_url(site["slug"]), base=base_for(request, site["slug"]),
-        logo=(scan or {}).get("logo", ""), badge=not plans.has(owner, "badge_off"),
+        logo=(scan or {}).get("logo", ""), badge=plans.shows_badge(owner),
         badge_link=f"{settings.app_url}/join?ref={owner['ref_code']}&src=card", program=settings.program_name))
 
 

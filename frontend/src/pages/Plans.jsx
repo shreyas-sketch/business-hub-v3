@@ -247,6 +247,12 @@ function PlansV23() {
       ? { label: "Event access", title: "Your event access", line: `${me.event.until ? `Open until ${day(me.event.until)}` : "Open until the event's access is closed"}${me.event.day ? ` · Day ${me.event.day} of the event` : ""}. Everything you make stays in your hub.` }
       : me.threeday
       ? { label: "Event access", title: "Your 3-day event access", line: "The pages from the 3-day event are open for you. Everything you make stays in your hub — join to open every engine." }
+      : me.starter
+      ? { label: "Your access", title: "Starter pages", line: "The starter pages are open for you. Everything you make stays in your hub — join to open every engine." }
+      : me.user.trial_until
+      ? { label: "Free trial", title: me.user.plan_name, line: `Open until ${day(me.user.trial_until)}. Everything you make stays in your hub.` }
+      : me.user.effective_plan !== "free"      // the full hub given at signup: open, but not a payment
+      ? { label: "Your access", title: "Full hub, free of charge", line: "All 6 engines are open for you now, and you haven't been charged. Everything you make stays in your hub." }
       : { label: "Your plan", title: "Free", line: "Your Knowledge Hub and Engine Audit stay open. Everything you made is saved — join to open the engines again." };
   const ask = () => { api("/upgrade-click", { method: "POST", body: { tier: "lite", from_feature: "plans" } }).catch(() => {}); setContact(true); };
   return (

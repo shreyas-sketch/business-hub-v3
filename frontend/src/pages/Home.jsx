@@ -92,7 +92,8 @@ export default function Home() {
               <span className="label">Next step</span>
               <h2>{next.title}</h2>
               <p className="muted">{next.text}</p>
-              <div><Link className="btn primary" to={next.to}>{next.cta}</Link></div>
+              {next.to === "/start" && me.workspace.is_team ? <p className="small muted">The owner sets this up from their own login.</p>
+                : <div><Link className="btn primary" to={next.to}>{next.cta}</Link></div>}
             </div>
           ) : (
             <div className="panel">
@@ -103,12 +104,13 @@ export default function Home() {
           )}
 
           <div className={`progress ${steps.length === 5 ? "five" : ""}`} aria-label="Getting started">
-            {steps.map(([k, , label, to, done], i) => (
-              <Link key={k} to={to} className={done ? "done" : i === nextIdx ? "now" : ""} style={{ color: "inherit", textDecoration: "none" }}>
-                <span className="state">{i + 1}. {done ? "Done" : i === nextIdx ? "Do this next" : "To do"}</span>
-                <span>{label}</span>
-              </Link>
-            ))}
+            {steps.map(([k, , label, to, done], i) => {
+              const cls = done ? "done" : i === nextIdx ? "now" : "";
+              const body = <><span className="state">{i + 1}. {done ? "Done" : i === nextIdx ? "Do this next" : "To do"}</span><span>{label}</span></>;
+              // only the owner can open the business set-up: for the team this step shows where things stand, without a link
+              return to === "/start" && me.workspace.is_team ? <div key={k} className={cls}>{body}</div>
+                : <Link key={k} to={to} className={cls} style={{ color: "inherit", textDecoration: "none" }}>{body}</Link>;
+            })}
           </div>
 
           {shortcuts.length > 0 && (
