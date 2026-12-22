@@ -104,3 +104,11 @@ details.plan-unlocks[open] > summary::after { content: "−"; }
   .conn-fields { grid-template-columns: minmax(0, 1fr); }
   .unlock-groups { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Admin → Reports */
+.rep-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.rep-step { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--hairline); text-underline-offset: 4px; }
+.rep-step:hover { text-decoration-color: currentColor; }
+.rep-bar { display: block; height: 4px; margin-top: 6px; max-width: 180px; background: var(--hairline); border-radius: 2px; overflow: hidden; }
+.rep-bar i { display: block; height: 100%; background: var(--gold); }
+.rep-who .stack { align-content: start; }

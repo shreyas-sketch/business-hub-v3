@@ -35,7 +35,8 @@ export function Icon({ name, ...p }) {
 }
 
 const ADMIN_ITEMS = [
-  ["Pulse", "/admin", "Sign-ups, revenue and who needs a call"], ["Features & plans", "/admin/features", "Which plan each feature is on"],
+  ["Pulse", "/admin", "Sign-ups, revenue and who needs a call"], ["Reports", "/admin/reports", "What participants did between two dates, and the Excel file"],
+  ["Features & plans", "/admin/features", "Which plan each feature is on"],
   ["Live event", "/admin/event", "The event link, its QR and the room's numbers"], ["Day-1 reports", "/admin/day1", "The ₹99 webinar report"],
   ["Manage member calls", "/admin/calls", "Schedule member calls"], ["Manage recordings", "/admin/recordings", "Add and edit recordings"],
   ["Compliance rules", "/admin/compliance", "The rules behind every compliance date"], ["Email", "/admin/email", "Sending, bounces and the email set-up"],

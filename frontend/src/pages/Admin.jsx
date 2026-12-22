@@ -53,6 +53,7 @@ export default function Admin() {
     <Sheet kicker="Admin · Pulse" id="A-01" pillar="Admin" title={<>Activation, then stickiness, then <em>referral</em>.</>}
       actions={<div className="tabs">{[7, 30].map((d) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d)}>{d} days</button>)}</div>}>
       <nav className="row" aria-label="Admin">
+        <Link className="btn sm" to="/admin/reports">Reports</Link>
         <Link className="btn sm" to="/admin/features">Features &amp; plans</Link>
         <Link className="btn sm" to="/admin/event">Live event</Link>
         <Link className="btn sm" to="/admin/day1">Day-1 reports</Link>

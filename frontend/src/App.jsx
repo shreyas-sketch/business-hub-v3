@@ -18,6 +18,7 @@ const Invite = lazy(() => import("./pages/Invite.jsx"));
 const Plans = lazy(() => import("./pages/Plans.jsx"));
 const Admin = lazy(() => import("./pages/Admin.jsx"));
 const AdminFeatures = lazy(() => import("./pages/AdminFeatures.jsx"));
+const AdminReports = lazy(() => import("./pages/AdminReports.jsx"));
 const AdminOwner = lazy(() => import("./pages/AdminOwner.jsx"));
 const AdminCalls = lazy(() => import("./pages/AdminCalls.jsx"));
 const Goals = lazy(() => import("./pages/Goals.jsx"));
@@ -160,7 +161,8 @@ function Nav({ me, pathname }) {
   });
   const isOn = (path) => (path === "/admin" ? pathname === "/admin" : pathname === path || pathname.startsWith(path + "/"));
   const admin = me.user.role === "admin" ? [{ group: "Admin", items: [
-    { key: "a-pulse", label: "Pulse", path: "/admin" }, { key: "a-features", label: "Features & plans", path: "/admin/features" },
+    { key: "a-pulse", label: "Pulse", path: "/admin" }, { key: "a-reports", label: "Reports", path: "/admin/reports" },
+    { key: "a-features", label: "Features & plans", path: "/admin/features" },
     { key: "a-event", label: "Live event", path: "/admin/event" }, { key: "a-day1", label: "Day-1 reports", path: "/admin/day1" },
     { key: "a-calls", label: "Manage member calls", path: "/admin/calls" }, { key: "a-rec", label: "Manage recordings", path: "/admin/recordings" },
     { key: "a-compliance", label: "Compliance rules", path: "/admin/compliance" }, { key: "a-email", label: "Email", path: "/admin/email" },
@@ -462,6 +464,7 @@ export default function App() {
           <Route path="/studio" element={<Navigate to="/writer" replace />} />
           <Route path="/control" element={<Navigate to="/dashboard" replace />} />{/* the Control Room is the dashboard now */}
           {me.user.role === "admin" && <Route path="/admin" element={<Admin />} />}
+          {me.user.role === "admin" && <Route path="/admin/reports" element={<AdminReports />} />}
           {me.user.role === "admin" && <Route path="/admin/features" element={<AdminFeatures />} />}
           {me.user.role === "admin" && <Route path="/admin/owners/:id" element={<AdminOwner />} />}
           {me.user.role === "admin" && <Route path="/admin/calls" element={<AdminCalls />} />}
