@@ -1,4 +1,5 @@
 """AI runs (allowance + bonus runs), events, notices and referral rewards."""
+import asyncio
 import logging
 import secrets
 import uuid
@@ -8,7 +9,7 @@ from fastapi import HTTPException
 from pymongo.errors import DuplicateKeyError
 
 from . import plans
-from .ai.provider import AIError, Usage, cost_inr
+from .ai.provider import AIError, Usage, cost_inr, explain, needs_fix
 from .config import settings
 from .db import db, month_key, now
 from .text import greeting_name  # noqa: F401  (re-exported for routers)
@@ -101,6 +102,59 @@ async def note_ai_failure(kind: str, error: Exception) -> None:
         await db().config.update_one({"_id": "ai_last_failure"}, {"$set": {"at": now(), "kind": kind, "error": str(error)[:300]}}, upsert=True)
     except Exception:  # noqa: BLE001 — a note about a failure must not cause another one
         log.exception("could not note the AI failure")
+    if needs_fix(error):
+        await alert_admins(error)
+
+
+# ───────────────────────── an AI key that stopped working ─────────────────────────
+# A refused key or an empty account stays broken until someone fixes it, so the admins are told at once: a notice in their hub
+# and an email to those with one on their account. At most once in ALERT_EVERY for each provider, however many owners hit it.
+ALERT_EVERY = timedelta(hours=3)
+AI_DOWN = "AI is unavailable right now, and our team has been told. Your AI token was not used. Please try again later."
+_mail_tasks: set[asyncio.Task] = set()
+
+
+class AIDown(HTTPException):
+    """The AI can't answer until the team fixes its key or account. Still a 502, so every page handles it like a busy AI."""
+    def __init__(self):
+        super().__init__(502, AI_DOWN)
+
+
+async def alert_admins(error: Exception) -> None:
+    """Never raises: an alert that fails must not change what the owner sees."""
+    try:
+        provider = next((p for p in ("anthropic", "openai", "gemini") if p in str(error).lower()), "ai")
+        t = now()
+        try:     # one worker claims each alert: a fresh one already there makes the upsert a duplicate
+            await db().config.update_one({"_id": f"ai_down_alert:{provider}", "at": {"$lt": t - ALERT_EVERY}}, {"$set": {"at": t}}, upsert=True)
+        except DuplicateKeyError:
+            return
+        what = "Voice notes and call recordings have" if provider == "openai" and settings.ai_provider != "openai" else "AI has"
+        name = {"anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Gemini"}.get(provider, "AI")
+        fix = explain(str(error)).replace("Check ANTHROPIC_API_KEY (or the key for your AI_PROVIDER)", f"Check {provider.upper()}_API_KEY")
+        text = f"{what} stopped working for every owner: the {name} account refuses our calls. {fix}"
+        phones = list({*settings.admin_phones, *settings.superadmin_phones})
+        emails = set()
+        async for u in db().users.find({"phone": {"$in": phones}, "disabled": {"$ne": True}}, {"email": 1}):
+            await notify(u["_id"], text)
+            if u.get("email"):
+                emails.add(u["email"])
+        log.error("AI is down (%s): %d admin emails", provider, len(emails))
+        if emails:      # in the background: an owner's page never waits for email
+            task = asyncio.create_task(_mail_admins(sorted(emails), text))
+            _mail_tasks.add(task)
+            task.add_done_callback(_mail_tasks.discard)
+    except Exception:  # noqa: BLE001
+        log.exception("could not tell the admins that the AI is down")
+
+
+async def _mail_admins(emails: list[str], text: str) -> None:
+    from html import escape
+    from . import system_mail
+    subject = f"{settings.program_name or 'OwnerDesk'}: AI has stopped working"
+    more = f"After fixing it, press Test the AI on {settings.app_url}/admin."
+    for to in emails:
+        await system_mail.send(to, subject, f"{text}\n\n{more}", f"<p>{escape(text)}</p><p>{escape(more)}</p>", "ai_down")
 
 
 async def run_ai(user: dict, kind: str, job, title: str, save_output: bool = True, check=None) -> dict:
@@ -117,6 +171,8 @@ async def run_ai(user: dict, kind: str, job, title: str, save_output: bool = Tru
         log.warning("AI %s failed, run refunded: %s", kind, e)
         await refund_run(run)
         await note_ai_failure(kind, e)
+        if needs_fix(e):
+            raise AIDown()
         raise HTTPException(502, "The AI is busy right now. Your run was not used — please try again in a minute.")
     except Exception:
         await refund_run(run)

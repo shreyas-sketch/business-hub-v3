@@ -87,6 +87,12 @@ async def followup(owner: dict, run: dict):
     profile = await _profile(ws)
     p = job.get("payload") or {}
     n, of = int(p.get("n", 1)), int(p.get("of", len(settings.followup_days) or 1))
+    # a follow-up that waited while the AI was down can come due together with the next one: only the later one is written
+    if job.get("held_since") and await db().agent_jobs.find_one({
+            "ws": ws, "agent": "followup", "payload.lead_id": lead["_id"], "payload.n": {"$gt": n},
+            "$or": [{"status": "done"}, {"status": "scheduled", "run_at": {"$lte": run["at"]}},
+                    {"status": "scheduled", "held_since": {"$ne": None}}]}, {"_id": 1}):
+        raise Skip(f"A later follow-up to {who} is due too, so follow-up {n} was left out.")
     text = await run_ai(owner, "followup", agent_tasks.followup(profile, lead, n, of), f"Follow-up {n} to {who}",
                         save_output=False, check=agent_tasks.followup_text)
     # the AI takes a few seconds: the lead may have been won, lost or deleted meanwhile — then nothing is drafted or sent

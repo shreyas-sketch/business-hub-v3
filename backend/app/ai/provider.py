@@ -244,6 +244,13 @@ def _failed(provider: str, r: httpx.Response) -> AIError:
     return (Down if down else AIError)(f"{provider} {r.status_code}: {e}")
 
 
+def needs_fix(error) -> bool:
+    """A failure that trying again won't pass: the provider refuses the key or the account has no credit. Someone has to fix it."""
+    e = str(error).lower()
+    return bool(re.search(r"\b(?:anthropic|openai|gemini) (?:401|402|403)\b", e)) or any(
+        w in e for w in ("credit balance", "insufficient_quota", "invalid x-api-key", "api key not valid", "_api_key is set"))
+
+
 def explain(error: str) -> str:
     """What an engine failure means for whoever runs the hub, and what to change: the owner only ever sees "the AI is busy"."""
     e = error.lower()

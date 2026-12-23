@@ -34,7 +34,7 @@ from ..ai import v23_sales_tasks as t
 from ..competitor_watch import has_contact
 from ..context import Ctx, feature
 from ..db import db, now
-from ..services import new_id, note_ai_failure, refund_run, run_ai, spend_run, track
+from ..services import AIDown, new_id, note_ai_failure, refund_run, run_ai, spend_run, track
 from . import social
 from .brandkit import _kit, _logo
 from .hub import profile_of
@@ -377,7 +377,7 @@ async def write_month(ctx: Ctx = Depends(write_ctx)):
         await refund_run(run)
         raise
     posts, seen, models, tokens_in, tokens_out, cost = [], set(), set(), 0, 0, 0.0
-    from ..ai.provider import cost_inr
+    from ..ai.provider import cost_inr, needs_fix
     for (n, angle, _), r in zip(MONTH_BATCHES, results):
         if isinstance(r, BaseException):
             log.warning("social month: the %s part failed: %s", angle, str(r)[:200])
@@ -398,6 +398,8 @@ async def write_month(ctx: Ctx = Depends(write_ctx)):
                 posts.append(x)
     if len(posts) < MONTH_AT_LEAST:
         await refund_run(run)
+        if any(isinstance(r, Exception) and needs_fix(r) for r in results):
+            raise AIDown()
         raise HTTPException(502, "The AI couldn't write the posts just now. Your token was not used — please try again in a minute.")
     await db().runs.update_one({"_id": run["_id"]}, {"$set": {"status": "done", "model": ",".join(sorted(models)), "input_tokens": tokens_in,
                                                               "output_tokens": tokens_out, "cost_inr": cost}})

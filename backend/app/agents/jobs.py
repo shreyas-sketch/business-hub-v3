@@ -16,13 +16,15 @@ from pymongo.errors import DuplicateKeyError
 
 from .. import plans
 from ..db import IST, db, now
-from ..services import new_id, notify
+from ..services import AIDown, new_id, notify
 from .catalog import AGENTS, RetrySoon, Skip, Spec
 
 log = logging.getLogger("agents")
 DEFAULTS = {"on": True, "autonomy": "ask"}
 RETRY_MINUTES = 30
 MAX_ATTEMPTS = 3
+HOLD_MINUTES = 60                  # while the AI is down until someone fixes it, a job waits and looks again this often...
+HOLD_FOR = timedelta(days=3)       # ...for this long; after that its message would be too old to send
 
 
 # ───────────────────────── claims ─────────────────────────
@@ -112,7 +114,8 @@ async def notify_paused(owner: dict, at: datetime) -> None:
 
 async def execute(owner: dict, spec: Spec, run: dict) -> tuple[str, str]:
     """Runs one agent once for one owner, and records what happened. Returns (status, note).
-    status: done | skipped | paused (no AI runs left) | failed | retry (the AI was busy; a job may try again)."""
+    status: done | skipped | paused (no AI runs left) | failed | retry (the AI was busy; a job may try again)
+    | hold (the AI is down until the team fixes it: a job waits, without using up its tries)."""
     at = run["at"]
     ref = None
     try:
@@ -124,6 +127,10 @@ async def execute(owner: dict, spec: Spec, run: dict) -> tuple[str, str]:
     except RetrySoon as r:
         status, note = "retry", str(r)
         run["retry_minutes"] = r.minutes
+    except AIDown:
+        status, note = "hold", "AI is unavailable; our team has been told. This will run once it is back."
+        if not run.get("job"):
+            note = "AI is unavailable; our team has been told. This run was not used."
     except HTTPException as e:
         if e.status_code == 402:
             status, note = "paused", "paused: no AI runs left"
@@ -135,7 +142,8 @@ async def execute(owner: dict, spec: Spec, run: dict) -> tuple[str, str]:
     except Exception:
         log.exception("agent %s failed for %s", spec.key, owner.get("_id"))
         status, note = "failed", "Something went wrong. We'll look into it."
-    await record(owner["_id"], spec.key, "failed" if status == "retry" else status, note, at, ref)
+    if not (status == "hold" and (run.get("job") or {}).get("held_since")):     # a waiting job leaves one line, not one an hour
+        await record(owner["_id"], spec.key, "failed" if status in ("retry", "hold") else status, note, at, ref)
     return status, note
 
 
@@ -181,6 +189,16 @@ async def retry_later(job: dict, at: datetime, note: str, minutes: int | None = 
                                                                    "note": note}})
 
 
+async def hold(job: dict, at: datetime, note: str) -> None:
+    """The AI is down: the job keeps its tries and looks again in HOLD_MINUTES, for HOLD_FOR in all."""
+    since = job.get("held_since") or at
+    if at - since >= HOLD_FOR:
+        await finish(job, "failed", "AI was unavailable for too long, so this wasn't written.", at)
+        return
+    await db().agent_jobs.update_one({"_id": job["_id"]}, {"$set": {"held_since": since, "run_at": at + timedelta(minutes=HOLD_MINUTES), "note": note},
+                                                           "$inc": {"holds": 1}})
+
+
 def last_try(job: dict | None) -> bool:
     """Whether this run of a job is its last chance (no job: a one-off run, so yes)."""
     return not job or job.get("attempts", 0) + 1 >= MAX_ATTEMPTS
@@ -197,5 +215,5 @@ async def reschedule(ws: str, agent: str, job_id: str, run_at: datetime, payload
 
 
 def job_claim_key(job: dict) -> str:
-    n = job.get("attempts", 0)
-    return job["_id"] if not n else f"{job['_id']}:{n}"
+    n, holds = job.get("attempts", 0), job.get("holds", 0)
+    return (job["_id"] if not n else f"{job['_id']}:{n}") + (f":h{holds}" if holds else "")
