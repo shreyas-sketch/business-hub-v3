@@ -778,6 +778,8 @@ def event_access(user: dict, code: str, ev: dict) -> dict | None:
     """The event's Membership access for a new participant, or None when they keep what they have. It lasts until the event's
     last day, or — with no last day set — until the team presses End access. A last day that has passed gives none. Never
     over a plan they keep anyway (paid, or set by the admin); a shorter trial is stretched, a longer one is never cut."""
+    if user.get("paywall"):      # signed up while the hub is paid only: an access code opens it, not the event
+        return None
     until = ev.get("trial_until")
     if until is None:
         until = plans.EVENT_OPEN_UNTIL

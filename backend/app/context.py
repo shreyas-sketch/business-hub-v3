@@ -12,6 +12,13 @@ from .db import db
 from .security import current_user
 
 ROLES = ("staff", "manager", "owner")
+# What still answers while the hub is shut (plans.walled): paying, access codes, and the business details asked for at signup
+WALL_PATHS = ("/api/billing", "/api/access-code", "/api/upgrade-click", "/api/business", "/api/inputs", "/api/onboarding")
+
+
+def behind_wall(owner: dict, path: str) -> None:
+    if plans.walled(owner) and not any(path == p or path.startswith(p + "/") for p in WALL_PATHS):
+        raise HTTPException(403, {"code": "paywall", "message": "Join OwnerDesk or enter an access code to open this."})
 
 
 @dataclass
@@ -64,6 +71,7 @@ async def get_ctx(request: Request, user: dict = Depends(current_user)) -> Ctx:
         if not owner or owner.get("disabled") or not plans.has(owner, "team_logins"):
             raise HTTPException(403, "Your team access is paused. Please ask the business owner.")
         return Ctx(user, owner, user.get("team_role", "staff"))
+    behind_wall(user, request.url.path)
     return Ctx(user, user, "owner")
 
 

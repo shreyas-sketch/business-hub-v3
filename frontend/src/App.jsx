@@ -8,6 +8,7 @@ import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
 import Onboarding from "./pages/Onboarding.jsx";
 import Home from "./pages/Home.jsx";
+import AccessTimer from "./components/AccessTimer.jsx";
 const ResetPassword = lazy(() => import("./pages/ResetPassword.jsx"));
 const Brand = lazy(() => import("./pages/Brand.jsx"));
 const Website = lazy(() => import("./pages/Website.jsx"));
@@ -52,6 +53,7 @@ const Crm = lazy(() => import("./pages/Crm.jsx"));
 const Customers = lazy(() => import("./pages/Customers.jsx"));
 const Quotes = lazy(() => import("./pages/Quotes.jsx"));
 const Setup = lazy(() => import("./pages/Setup.jsx"));
+const Paywall = lazy(() => import("./pages/Paywall.jsx"));
 const SignupForm = lazy(() => import("./pages/SignupForm.jsx"));
 const Dashboard = lazy(() => import("./pages/Dashboard.jsx"));
 const Knowledge = lazy(() => import("./pages/Knowledge.jsx"));
@@ -215,6 +217,7 @@ function Shell({ me, children }) {
   const who = me.viewing ? `${me.viewing.as === "coach" ? "Coach" : "OwnerDesk team"} view`
     : me.user.role === "coach" ? `${me.user.name || "Coach"} · coach`
     : me.workspace.is_team ? `${me.user.name || "Team"} · ${me.workspace.role}`
+    : me.code_access ? "Free access"
     : me.event ? `Event access${me.event.day ? ` · Day ${me.event.day}` : ""}` : me.user.plan_name;
   const name = me.user.role === "coach" ? "OwnerDesk coach" : me.business_name || "Your business";
   const initials = (me.user.name || name).trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "AH";
@@ -245,6 +248,7 @@ function Shell({ me, children }) {
       </aside>
       <main className="main">
         <div className={`bars ${paged ? "" : "bare"}`} ref={bars}>
+        <AccessTimer me={me} />
         <header className="appbar">
           <div className="crumbs">{atHome ? "Home" : section ? (section.number ? section.label : section.short || section.label) : name}</div>
           <button type="button" className="find" onClick={() => setFinding(true)}><Icon name="search" />Go to a page<kbd>/</kbd></button>
@@ -389,7 +393,7 @@ export default function App() {
         </Suspense>
       </Shell>
     );
-  } else if (!me.progress.profile && me.user.role !== "admin" && !me.viewing && !me.workspace.is_team && path !== "/start" && path !== "/plans") {
+  } else if (!me.progress.profile && me.user.role !== "admin" && !me.viewing && !me.workspace.is_team && path !== "/start" && (path !== "/plans" || me.paywall)) {
     page = <Navigate to="/start" replace />;
   } else if (path === "/start" && !me.workspace.is_team && !me.viewing) {
     page = <Onboarding />;
@@ -397,6 +401,8 @@ export default function App() {
     page = <Suspense fallback={<div className="main muted">Loading…</div>}><SignupForm /></Suspense>;
   } else if (me.signup_form?.required) {   // v2.5: sign up → business info → the 15 sign-up questions → the hub
     page = <Navigate to="/signup-form" replace />;
+  } else if (me.paywall && !me.viewing) {   // paid only: the hub stays shut until they pay or enter an access code
+    page = <Suspense fallback={<div className="main muted">Loading…</div>}><Paywall /></Suspense>;
   } else if (publicPaths.includes(path)) {
     page = <Navigate to={me.user.role === "admin" && !me.progress.profile ? "/admin" : me.landing || "/home"} replace />;
   } else {

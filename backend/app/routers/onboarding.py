@@ -39,7 +39,7 @@ CHECKS = [("knowledge", "Knowledge Hub filled"), ("audit", "Engine Audit taken")
           ("whatsapp", "WhatsApp tool connected"), ("inquiry", "First inquiry")]
 LIST_LIMIT = 500
 PERIOD_DAYS = {"month": 31, "year": 366}     # a month or a year from today (or from the current paid date, if later)
-ACCESS_STATUSES = ("starter", "threeday", "welcome", "event", "paid", "ended", "free", "off")
+ACCESS_STATUSES = ("starter", "threeday", "welcome", "code", "wall", "event", "paid", "ended", "free", "off")
 OWNERS = {"team_of": {"$in": [None, ""]}, "role": {"$ne": "admin"}}     # not team logins or admins
 EXPORT_FILE = {"": "everyone", "starter": "l0-starter", "threeday": "3-day", "welcome": "full-hub", "off": "switched-off"}
 EXPORT_CHUNK = 1000
@@ -110,6 +110,10 @@ def _access(u: dict) -> dict:
         status, label = "threeday", "3-Day"
     elif plans.welcome_active(u):
         status, label = "welcome", "Full hub"
+    elif plans.code_trial(u):
+        status, label = "code", "Access code"
+    elif plans.walled(u):
+        status, label = "wall", "Not paid"
     elif plans.event_trial(u):
         status, label = "event", "Event access"
     elif trial.get("reason") == "event":

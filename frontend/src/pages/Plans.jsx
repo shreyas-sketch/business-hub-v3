@@ -234,17 +234,51 @@ function EmailLogin({ me, refresh, toast }) {
   );
 }
 
-/* v2.3 (OwnerDesk): one plan, paid outside the hub on Razorpay; the team switches it on (Admin → Onboarding). */
-function PlansV23() {
-  const { me, setContact, refresh, toast } = useHub();
+/** The prices and how to pay: on Plans & billing, and on the page shown while the hub is shut (Paywall.jsx). */
+export function JoinPlans() {
+  const { me, refresh, toast, setContact } = useHub();
   const m = me.membership || {};
   const links = me.links || {};
   const saving = m.price_year_minor ? m.price_minor * 12 - m.price_year_minor : 0;
+  const ask = () => { api("/upgrade-click", { method: "POST", body: { tier: "lite", from_feature: "plans" } }).catch(() => {}); setContact(true); };
+  return (
+    <div className="stack">
+      <span className="label">Join {m.name || "OwnerDesk Membership"}</span>
+      <div className="plan-prices">
+        <div className="plan-price">
+          <span className="label">Monthly</span>
+          <span className="big money">{rupees(m.price_minor)}<span className="small">/month</span></span>
+          {links.pay_monthly_link ? <a className="btn money" href={links.pay_monthly_link} target="_blank" rel="noopener noreferrer">Pay monthly</a>
+            : me.pay_online ? <Busy className="btn money" run={() => checkout("lite", { me, refresh, toast, setContact })}>Pay monthly</Busy>
+              : <button className="btn money" onClick={ask}>Ask us to call you</button>}
+        </div>
+        {m.price_year_minor ? (
+          <div className="plan-price best">
+            <span className="label">Yearly</span>
+            <span className="big money">{rupees(m.price_year_minor)}<span className="small">/year</span></span>
+            {saving > 0 && <span className="small muted">{rupees(saving)} less than 12 monthly payments.</span>}
+            {links.pay_yearly_link ? <a className="btn money" href={links.pay_yearly_link} target="_blank" rel="noopener noreferrer">Pay yearly</a>
+              : <button className="btn money" onClick={ask}>Ask us to call you</button>}
+          </div>
+        ) : null}
+      </div>
+      <p className="small muted">Payment is on Razorpay. {me.pay_online && !links.pay_monthly_link ? "Monthly membership opens as soon as you pay." : "After you pay, the OwnerDesk team switches your plan on — usually within a few hours."} Nothing you've made is lost.</p>
+    </div>
+  );
+}
+
+/* v2.3 (OwnerDesk): one plan, paid outside the hub on Razorpay; the team switches it on (Admin → Onboarding). */
+function PlansV23() {
+  const { me, refresh, toast } = useHub();
+  const m = me.membership || {};
+  const links = me.links || {};
   const engines = (me.menu || []).filter((g) => g.engine);
   const status = me.paid
     ? { label: "Your plan", title: m.name, line: m.paid_until ? `Paid until ${day(m.paid_until)}.` : "Switched on for you by the OwnerDesk team." }
     : me.event
       ? { label: "Event access", title: "Your event access", line: `${me.event.until ? `Open until ${day(me.event.until)}` : "Open until the event's access is closed"}${me.event.day ? ` · Day ${me.event.day} of the event` : ""}. Everything you make stays in your hub.` }
+      : me.code_access
+      ? { label: "Free access", title: m.name, line: `Open until ${new Date(me.code_access.until).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}. Everything you make is saved — subscribe to keep using it.` }
       : me.threeday
       ? { label: "Event access", title: "Your 3-day event access", line: "The pages from the 3-day event are open for you. Everything you make stays in your hub — join to open every engine." }
       : me.starter
@@ -254,7 +288,6 @@ function PlansV23() {
       : me.user.effective_plan !== "free"      // the full hub given at signup: open, but not a payment
       ? { label: "Your access", title: "Full hub, free of charge", line: "All 6 engines are open for you now, and you haven't been charged. Everything you make stays in your hub." }
       : { label: "Your plan", title: "Free", line: "Your Knowledge Hub and Engine Audit stay open. Everything you made is saved — join to open the engines again." };
-  const ask = () => { api("/upgrade-click", { method: "POST", body: { tier: "lite", from_feature: "plans" } }).catch(() => {}); setContact(true); };
   return (
     <Sheet kicker="Account · Plans & billing" id="U-01" money title={<>One plan. <em>Every engine.</em></>}
       sub="OwnerDesk Membership opens all 6 engines of your business, with your AI tokens every month.">
@@ -268,29 +301,7 @@ function PlansV23() {
         </div>
       </div>
 
-      {!me.paid && (
-        <div className="stack">
-          <span className="label">Join {m.name || "OwnerDesk Membership"}</span>
-          <div className="plan-prices">
-            <div className="plan-price">
-              <span className="label">Monthly</span>
-              <span className="big money">{rupees(m.price_minor)}<span className="small">/month</span></span>
-              {links.pay_monthly_link ? <a className="btn money" href={links.pay_monthly_link} target="_blank" rel="noopener noreferrer">Pay monthly</a>
-                : <button className="btn money" onClick={ask}>Ask us to call you</button>}
-            </div>
-            {m.price_year_minor ? (
-              <div className="plan-price best">
-                <span className="label">Yearly</span>
-                <span className="big money">{rupees(m.price_year_minor)}<span className="small">/year</span></span>
-                {saving > 0 && <span className="small muted">{rupees(saving)} less than 12 monthly payments.</span>}
-                {links.pay_yearly_link ? <a className="btn money" href={links.pay_yearly_link} target="_blank" rel="noopener noreferrer">Pay yearly</a>
-                  : <button className="btn money" onClick={ask}>Ask us to call you</button>}
-              </div>
-            ) : null}
-          </div>
-          <p className="small muted">Payment is on Razorpay. After you pay, the OwnerDesk team switches your plan on — usually within a few hours. Nothing you've made is lost.</p>
-        </div>
-      )}
+      {!me.paid && <JoinPlans />}
 
       <div className="stack">
         <span className="label">What's included</span>

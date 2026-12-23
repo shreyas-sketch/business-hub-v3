@@ -234,6 +234,7 @@ class UiPatch(BaseModel):
     welcome_full_hub: bool | None = None   # new signups get the whole hub; owners who already have it keep it
     welcome_starter: bool | None = None    # new signups get only the L0 starter set (wins over the full hub)
     welcome_threeday: bool | None = None   # new signups get only the 3-Day set (wins over the L0 starter and the full hub)
+    welcome_paid: bool | None = None       # new signups must pay or enter an access code (wins over all of the above)
     sop_set_write: bool | None = None      # SOP Writer → Whole business: the "Write SOPs" batch button (off: the list only)
 
 
