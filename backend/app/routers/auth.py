@@ -400,6 +400,8 @@ async def _create_user(phone: str, body: VerifyIn) -> tuple[dict, bool]:
         # signed up from a cohort link set to give the 3-Day pages (Admin → Live event): only those open until they join.
         # It wins over the hub-wide "New signups get" choice, so the L0 signups elsewhere carry on as they are.
         user["welcome"] = {"on": True, "only": "threeday", "at": now(), "cohort": cohort}
+    elif plans.UI.get("welcome_paid"):   # a new hub stays shut until they pay or enter an access code
+        user["paywall"] = True
     elif plans.UI.get("welcome_threeday"):   # every new hub starts with only the 3-Day pages open, the rest locked until they join
         user["welcome"] = {"on": True, "only": "threeday", "at": now(), "cohort": cohort}
     elif plans.UI.get("welcome_starter"):   # a new hub starts with only the L0 starter pages open, the rest locked until they join
@@ -508,6 +510,16 @@ async def me(request: Request, user: dict = Depends(current_user)):
     }
 
 
+def _access(owner: dict) -> dict:
+    """The timer at the top of the hub, and whether the hub is shut until they pay. `now` is the server's clock, so a phone
+    with the wrong time still counts down to the right moment."""
+    from .. import billing
+    t, code = owner.get("trial") or {}, plans.code_trial(owner)
+    return {"code_access": {"until": code["until"].isoformat(), "now": now().isoformat()} if code else None,
+            "pay_online": billing.mode() == "razorpay",
+            "paywall": {"ended": t.get("reason") == "code"} if plans.walled(owner) else None}
+
+
 def _v23_me(owner: dict) -> dict:
     """v2.3 (OwnerDesk): the engines and their event days, why a feature is closed (a later event day, or members only),
     the member's access, and the links every member sees (community, support, how to pay)."""
@@ -534,6 +546,7 @@ def _v23_me(owner: dict) -> dict:
         "starter": plans.starter_only(owner),
         "threeday": plans.threeday_only(owner),
         "event": {"cohort": trial.get("cohort"), "day": plans.event_day(owner), "until": None if plans.open_ended(trial["until"]) else trial["until"].isoformat()} if trial else None,
+        **_access(owner),
         "membership": {"name": lite["name"], "price_minor": lite["price_minor"], "price_year_minor": lite.get("price_year_minor", 0),
                        "runs": lite["runs"] + lite.get("extra_runs", 0), "images": lite.get("images", 30),
                        "paid_until": access_until.isoformat() if hasattr(access_until, "isoformat") else None},

@@ -203,11 +203,12 @@ async def attach_referral(friend: dict, ref_code: str | None, src: str | None) -
     if not referrer or referrer["_id"] == friend["_id"]:
         return
     until = now() + timedelta(days=settings.friend_trial_days)
+    gift = not friend.get("paywall")      # paid only: an invite is remembered, but doesn't open the hub for free
     await db().users.update_one({"_id": friend["_id"]}, {"$set": {
         "referred_by": referrer["_id"], "referral_source": src if src in ("invite", "badge", "showcase", "score", "card") else "invite",
-        "trial": {"plan": "lite", "until": until, "reason": "welcome"}}})
+        **({"trial": {"plan": "lite", "until": until, "reason": "welcome"}} if gift else {})}})
     await track("referral_join", referrer["_id"], friend_id=friend["_id"], src=src or "invite")
-    if settings.friend_trial_days:
+    if settings.friend_trial_days and gift:
         await notify(friend["_id"], f"Welcome gift: {settings.friend_trial_days} days of Membership features, from your invite.")
 
 

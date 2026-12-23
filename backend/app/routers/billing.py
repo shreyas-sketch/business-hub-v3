@@ -113,7 +113,7 @@ def _membership_start(user: dict):
     at = now()
     ends = []
     trial = user.get("trial") or {}
-    if trial.get("until") and trial["until"] > at and not plans.open_ended(trial["until"]) and plans.rank(trial.get("plan", "free")) >= plans.rank("lite"):
+    if trial.get("reason") != "code" and trial.get("until") and trial["until"] > at and not plans.open_ended(trial["until"]) and plans.rank(trial.get("plan", "free")) >= plans.rank("lite"):
         ends.append(trial["until"])
     paid_until = (user.get("sub") or {}).get("paid_until")
     if paid_until and paid_until > at:

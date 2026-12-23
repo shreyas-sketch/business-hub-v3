@@ -8,22 +8,23 @@ import "./admin.css";
 /* Admin → Onboarding (v2.3): every member from the event or who paid, with where their access comes from, the setup the hub
    can see for itself, and the team's notes. Members pay outside the hub (Razorpay); "Mark paid" switches Membership on. */
 
-const FILTERS = [["", "Everyone"], ["starter", "L0 starter"], ["threeday", "3-Day"], ["welcome", "Full hub"], ["event", "Event access"], ["paid", "Paid"], ["ended", "Event ended"], ["free", "Free"], ["off", "Switched off"]];
-const PILL = { starter: "warn", threeday: "warn", welcome: "warn", event: "warn", paid: "on", ended: "off", free: "off", off: "off" };
+const FILTERS = [["", "Everyone"], ["starter", "L0 starter"], ["threeday", "3-Day"], ["welcome", "Full hub"], ["code", "Access code"], ["wall", "Not paid"], ["event", "Event access"], ["paid", "Paid"], ["ended", "Event ended"], ["free", "Free"], ["off", "Switched off"]];
+const PILL = { starter: "warn", threeday: "warn", welcome: "warn", code: "warn", wall: "off", event: "warn", paid: "on", ended: "off", free: "off", off: "off" };
 
 // What a new signup gets: only the L0 starter pages (the webinar's), the whole hub, or their plan (Free, or the event's access)
 const SIGNUP = [
-  ["threeday", "3-Day only", { welcome_threeday: true, welcome_starter: false }, "New signups now get only the 3-Day pages; the rest stays locked until they join. Owners who signed up before keep what they have."],
-  ["starter", "L0 only", { welcome_threeday: false, welcome_starter: true }, "New signups now get only the L0 pages; the rest stays locked until they join. Owners who signed up before keep what they have."],
-  ["full", "Full hub", { welcome_threeday: false, welcome_starter: false, welcome_full_hub: true }, "New signups get the full hub again."],
-  ["plan", "Their plan", { welcome_threeday: false, welcome_starter: false, welcome_full_hub: false }, "New signups now start on Free (or the event's access). Owners who already have the full hub keep it."],
+  ["paid", "Paid only", { welcome_paid: true }, "New signups must now pay or enter an access code. Owners who signed up before keep what they have."],
+  ["threeday", "3-Day only", { welcome_paid: false, welcome_threeday: true, welcome_starter: false }, "New signups now get only the 3-Day pages; the rest stays locked until they join. Owners who signed up before keep what they have."],
+  ["starter", "L0 only", { welcome_paid: false, welcome_threeday: false, welcome_starter: true }, "New signups now get only the L0 pages; the rest stays locked until they join. Owners who signed up before keep what they have."],
+  ["full", "Full hub", { welcome_paid: false, welcome_threeday: false, welcome_starter: false, welcome_full_hub: true }, "New signups get the full hub again."],
+  ["plan", "Their plan", { welcome_paid: false, welcome_threeday: false, welcome_starter: false, welcome_full_hub: false }, "New signups now start on Free (or the event's access). Owners who already have the full hub keep it."],
 ];
 
 function WelcomeSwitch() {
   const { toast } = useHub();
   const [s, reload] = useLoad("/admin/config/ui");
   if (!s) return null;
-  const now = s.welcome_threeday ? "threeday" : s.welcome_starter ? "starter" : s.welcome_full_hub ? "full" : "plan";
+  const now = s.welcome_paid ? "paid" : s.welcome_threeday ? "threeday" : s.welcome_starter ? "starter" : s.welcome_full_hub ? "full" : "plan";
   return (
     <div className="panel row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
       <span><b>New signups get</b> <span className="small muted">— 3-Day only / L0 only: the pages marked 3-Day / L0 in Features &amp; plans. Change it for one owner on their page.</span></span>
@@ -37,6 +38,49 @@ function WelcomeSwitch() {
         ))}
       </div>
     </div>
+  );
+}
+
+function AccessCodes() {
+  const { toast } = useHub();
+  const [codes, reload] = useLoad("/admin/access-codes");
+  const blank = { code: "", ends_at: "", max_uses: 300, tokens: 50, images: 7 };
+  const [f, setF] = useState(blank);
+  const [err, setErr] = useState("");
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const change = async (c, body, msg) => { await api(`/admin/access-codes/${c.code}`, { method: "PATCH", body }); toast(msg); reload(); };
+  if (!codes) return null;
+  return (
+    <details className="panel">
+      <summary><b>Access codes</b> <span className="small muted">— open the whole hub free until a set time, with a timer at the top</span></summary>
+      <div className="stack" style={{ marginTop: 12 }}>
+        {codes.map((c) => (
+          <div key={c.code} className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
+            <span><b className="mono">{c.code}</b> <Pill kind={c.on && !c.ended ? "on" : "off"}>{c.ended ? "Ended" : c.on ? "On" : "Off"}</Pill>{" "}
+              <span className="small muted">{c.uses} of {c.max_uses} used · {c.tokens} AI tokens and {c.images} images each</span></span>
+            <span className="row" style={{ gap: 6 }}>
+              <label className="small muted">Ends (India time) <input key={c.ends_local} className="input" type="datetime-local" style={{ width: "auto" }} defaultValue={c.ends_local}
+                onBlur={(e) => { const v = e.target.value; if (v && v !== c.ends_local) change(c, { ends_at: v }, "End time changed for everyone who used this code.").catch((x) => { toast(x.message, "err"); reload(); }); }} /></label>
+              {!c.ended && <Busy className="btn sm ghost" run={() => change(c, { on: !c.on }, c.on ? "No one new can use this code. People already in keep their time." : "The code works again.")}>{c.on ? "Switch off" : "Switch on"}</Busy>}
+            </span>
+          </div>
+        ))}
+        <span className="label">New code</span>
+        <div className="grid2">
+          <Field label="Code" hint="Letters and numbers."><input className="input mono" value={f.code} maxLength={30} onChange={set("code")} placeholder="WEBINAR27" /></Field>
+          <Field label="Ends (India time)" hint="The same moment for everyone."><input className="input" type="datetime-local" value={f.ends_at} onChange={set("ends_at")} /></Field>
+          <Field label="How many people can use it"><input className="input" type="number" min="1" max="5000" value={f.max_uses} onChange={set("max_uses")} /></Field>
+          <Field label="AI tokens each"><input className="input" type="number" min="1" max="1000" value={f.tokens} onChange={set("tokens")} /></Field>
+          <Field label="Social images each"><input className="input" type="number" min="1" max="100" value={f.images} onChange={set("images")} /></Field>
+        </div>
+        <FormError msg={err} />
+        <div><Busy className="btn primary" disabled={f.code.trim().length < 4 || !f.ends_at} onError={setErr} run={async () => {
+          setErr("");
+          await api("/admin/access-codes", { method: "POST", body: { code: f.code, ends_at: f.ends_at, max_uses: Number(f.max_uses), tokens: Number(f.tokens), images: Number(f.images) } });
+          setF(blank); toast("Code made. It works now."); reload();
+        }}>Make code</Busy></div>
+      </div>
+    </details>
   );
 }
 
@@ -182,6 +226,7 @@ export default function AdminOnboarding() {
     <Sheet kicker="Admin · Onboarding" id="A-10" pillar="Admin" title={<>Every member, <em>set up</em>.</>}
       sub="Who came from the event, who paid, and what's set up in their hub. Mark payments made on Razorpay here.">
       <WelcomeSwitch />
+      <AccessCodes />
       <SopSetSwitch />
       <Links />
       <div className="row" style={{ flexWrap: "wrap" }}>

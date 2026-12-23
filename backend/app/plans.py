@@ -267,9 +267,10 @@ DEFAULT_UI = {"menu": "groups", "community_link": "", "support_email": "", "pay_
               "welcome_full_hub": settings.welcome_full_hub,   # new signups get the whole hub (see welcome_active)
               "welcome_starter": False,   # ...or only the L0 starter set (see starter_only); wins over the full hub
               "welcome_threeday": False,  # ...or only the 3-Day set (see threeday_only); wins over both
+              "welcome_paid": False,      # new signups must pay or enter an access code (see walled); wins over all of the above
               "sop_set_write": False}     # SOP Writer → Whole business: write the ticked SOPs in one batch (off: the list only)
 UI_EDITABLE = {"menu": str, "community_link": str, "support_email": str, "pay_monthly_link": str, "pay_yearly_link": str,
-               "welcome_full_hub": bool, "welcome_starter": bool, "welcome_threeday": bool, "sop_set_write": bool}
+               "welcome_full_hub": bool, "welcome_starter": bool, "welcome_threeday": bool, "welcome_paid": bool, "sop_set_write": bool}
 
 # Live values (defaults with the admin's changes applied). Mutated in place so imports stay valid.
 PLANS: dict[str, dict] = copy.deepcopy(DEFAULT_PLANS)
@@ -430,6 +431,23 @@ def welcome_active(user: dict) -> bool:
 # The L0 starter: the same signup access, but only the starter set's menu pages open (whatever plan or event access the owner
 # has) until they pay. Pages that only work behind other pages (show off) follow the plan, so an L0 page never breaks.
 # The 3-Day set works the same way with its own pages (signups from a cohort link set to give the 3-Day pages).
+# ───────────────────────── paid only, and access codes ─────────────────────────
+# With "Paid only" on (Admin → Onboarding), a new signup carries `paywall`: the hub stays shut until they pay or enter an
+# access code. A code opens the hub until its end time, the same moment for everyone (users.trial, reason "code"); the
+# timer at the top of the hub counts down to it. Then the hub shuts again. Nothing is deleted.
+WALL_OPEN = ("home", "plans_billing")
+
+
+def walled(user: dict) -> bool:
+    return bool(user.get("paywall")) and rank(effective_plan(user)) < rank("lite")
+
+
+def code_trial(user: dict) -> dict | None:
+    """The access code's free access, while that is what opens the hub for this owner."""
+    t = user.get("trial") or {}
+    return t if t.get("reason") == "code" and _valid(t.get("until"), now()) and not is_paid(user) else None
+
+
 def signup_set(user: dict) -> str | None:
     """'starter' or 'threeday' while the owner's signup access is limited to that set (until they pay), else None."""
     w = user.get("welcome") or {}
@@ -478,13 +496,15 @@ def has(user: dict, feature: str) -> bool:
     m = META.get(feature)
     if not m or not m["on"]:
         return False
+    if walled(user):
+        return feature in WALL_OPEN
     if granted(user, feature):
         return True
     if m.get("grants_only") or starter_locked(user, feature):
         return False
     if rank(effective_plan(user)) < rank(m["tier"]):
         return False
-    if m.get("paid_only") and not (is_paid(user) or welcome_active(user)):
+    if m.get("paid_only") and not (is_paid(user) or welcome_active(user) or code_trial(user)):
         return False
     return not day_locked(user, feature)
 
@@ -546,6 +566,9 @@ def label_of(feature: str) -> str:
 def monthly_runs(user: dict) -> int:
     """AI tokens a month (the code says runs). v2.3: an event account gets the event's own allowance; a paying member gets
     the plan's tokens plus the plan's extra tokens."""
+    t = code_trial(user)
+    if t:
+        return int(t.get("runs") or EVENT_RUNS_DEFAULT)
     t = event_trial(user) if engines_on() else None
     if t:
         ev = EVENTS.get(t.get("cohort") or "") or {}
@@ -556,6 +579,9 @@ def monthly_runs(user: dict) -> int:
 
 def monthly_images(user: dict) -> int:
     """Social media images a calendar month: the event's (or the free plan's) number until the member pays."""
+    t = code_trial(user)
+    if t:
+        return int(t.get("images") or EVENT_IMAGES_DEFAULT)
     t = event_trial(user)
     if t:
         ev = EVENTS.get(t.get("cohort") or "") or {}
