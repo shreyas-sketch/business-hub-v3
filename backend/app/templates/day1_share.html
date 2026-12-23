@@ -45,7 +45,7 @@ ol{margin:0;padding-left:20px}li{margin:6px 0}
       <p class="note">Already saved. Log in with the same WhatsApp number to see it.</p>
     {% else %}
       <a class="btn" href="{{ save }}">Save with your WhatsApp code</a>
-      <p class="note">We send a 6-digit code to the WhatsApp number used for this report. It saves the full report (image and PDF) in a free account.</p>
+      <p class="note">We send a 6-digit code to the WhatsApp number used for this report. It saves the full report (image and PDF) in an OwnerDesk account.</p>
     {% endif %}
   {% elif t.status == "failed" %}
     <h1>{{ t.first_name }}, this report couldn't be built</h1>

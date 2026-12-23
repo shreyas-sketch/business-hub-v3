@@ -424,7 +424,7 @@ async def showcase():
 async def public_plans():
     """The six plans for the public landing page: names, prices and promises as the admin last set them."""
     await plans.load()
-    return [{"tier": p["tier"], "name": p["name"], "price_minor": p["price_minor"], "period": p.get("period", ""),
+    return [{"tier": p["tier"], "name": p["name"], "price_minor": p["price_minor"], "price_year_minor": p.get("price_year_minor", 0), "period": p.get("period", ""),
              "billing": p.get("billing", ""), "promise": p.get("promise", ""), "pitch": p.get("pitch", ""),
              "runs": p.get("runs", 0), "access_days": p.get("access_days"), "features": len(p["unlocks"])} for p in plans.ladder()]
 
@@ -436,7 +436,8 @@ async def invite_info(code: str, src: str = "invite"):
         return {"valid": False}
     b = await db().businesses.find_one({"owner_id": user["_id"]}, {"name": 1}) or {}
     await track("invite_visit", user["_id"], src=src if src in ("invite", "badge", "showcase", "score", "card") else "invite")
-    return {"valid": True, "business": b.get("name", ""), "trial_days": settings.friend_trial_days}
+    # paid only: an invite doesn't open the hub for free, so the page must not promise it
+    return {"valid": True, "business": b.get("name", ""), "trial_days": 0 if plans.UI.get("welcome_paid") else settings.friend_trial_days}
 
 
 @router.get("/api/public/cohort/{code}")
