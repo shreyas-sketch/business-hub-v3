@@ -15,7 +15,7 @@ from . import auto_quote, employz_import, files as files_store, mailer, razorpay
 from .routers import (admin, admin_config, agents, auth, bankreader, billing, brandkit, cashflow, competitors, leadresponse, reputation, winback, compliance, dashboard, day1, desk, event, followups, domains, growth, hooks, hub, inquiries, gateway, kits, knowledge, leadideas, sitemagnets, membership, money,
                       expenses, gstsetaside, moneyinsights, office, onboard, program, public, recordings, rhythm, social, sopset, team, tools, workforce)
 from .routers import audit, brochures, crm, employz as employz_router, expenseai, inputs, keyperson, multiplier, onboarding as onboarding_admin, reports, socialmedia, tenders
-from .routers import aiteam, callcoach, dealfill, leadbrief, prospects
+from .routers import aiteam, callcoach, dealfill, leadbrief, profitnote, prospects
 from .routers import access_codes, coach as coach_router, templates as templates_router, signup_form as signup_form_router
 from . import backoffice, blueprint, templates_engine, wa_delivery
 from . import growth_core
@@ -27,7 +27,7 @@ FEATURE_ROUTERS = (kits, membership, team, billing, agents, money, office, recor
 # v2.3 (OwnerDesk): each module has `router`, and may have `admin` (admin pages) and `public` (no login) routers too
 V23_ROUTERS = (audit, crm, keyperson, brochures, socialmedia, multiplier, expenseai, inputs, onboarding_admin, employz_router, tenders)
 # v2.4: the growth features (same shape as V23_ROUTERS)
-V24_ROUTERS = (prospects, leadbrief, dealfill, callcoach, aiteam)
+V24_ROUTERS = (prospects, leadbrief, dealfill, callcoach, aiteam, profitnote)
 # v2.5: industry templates, coaches and super admin (included before the others: /api/quotes/saved-items must win over /api/quotes/{id})
 V25_ROUTERS = (templates_router, coach_router, signup_form_router, access_codes)
 

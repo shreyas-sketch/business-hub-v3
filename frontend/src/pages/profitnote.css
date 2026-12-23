@@ -1,0 +1,16 @@
+/* Monday profit note — phone first: the voice, the number, the one job */
+.pn { display: grid; gap: 16px; max-width: 720px; }
+.pn-kept { font: 800 44px/1.05 var(--head); color: var(--gold); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pn-kept.short { color: #F0A090; }
+.pn-voice audio { width: 100%; }
+.pn-lines { margin: 0; display: grid; gap: 8px; line-height: 1.55; overflow-wrap: anywhere; }
+.pn-lines p { margin: 0; }
+.pn-sum { display: grid; }
+.pn-sum div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--hairline); }
+.pn-sum div:last-child { border-bottom: 0; font-weight: 700; }
+.pn-sum span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pn-job h2 { margin: 0; font: 800 22px/1.3 var(--head); overflow-wrap: anywhere; }
+.pn-msg { margin: 0; padding: 12px 14px; border: 1px solid var(--hairline); border-radius: 12px; overflow-wrap: anywhere; }
+.pn-sales { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+.pn-sales .field { flex: 1 1 200px; }
+@media (max-width: 640px) { .pn-kept { font-size: 36px; } }

@@ -43,6 +43,24 @@ Also used by the event link's "Send my code" and by the Day-1 report.
   ```
 - **Samples:** `{{1}}` Shree Ganesh Interiors · `{{2}}` Neha Joshi · `{{3}}` +91 98330 00011 · `{{4}}` Need full interiors for a 2BHK in Thane.
 
+### 2b. The Monday profit note: `AISENSY_PROFIT_NOTE_CAMPAIGN` (optional)
+Without it the note goes out on the owner alert below, with the link written in the message. WhatsApp templates can't carry a
+voice note (a header is text, a picture, a video, a document or a location), so the button opens the page that plays it.
+
+- **Name:** `hub_monday_profit_note`
+- **Category:** Utility
+- **Body:**
+  ```
+  Namaste {{1}}, here is the weekly summary you asked for, for {{2}}.
+
+  {{3}}
+
+  Tap the button to hear it as a voice note.
+  ```
+- **Button:** Visit website, **dynamic** link. Text: `Listen now`. Link: `https://ownerdesk.io/listen/{{1}}` · sample: `https://ownerdesk.io/listen/sample123`
+  (the hub fills in a private code each week; it plays that one note for 7 days, with no login)
+- **Samples:** `{{1}}` Ramesh · `{{2}}` Shree Ganesh Interiors · `{{3}}` Last week you sold about ₹2,10,000, and kept about ₹51,000 after your costs. ₹65,000 is overdue from 3 customers. Your one job today: call Asha Traders, who owes you ₹38,000.
+
 ### 3. Any other alert to the owner: `AISENSY_OWNER_ALERT_CAMPAIGN`
 Used for compliance reminders, cash-flow warnings, the Monday CEO report, WhatsApp chats that need the owner, new email
 inquiries and attachments, CRM follow-up reminders and the unpaid-invoices reminder sent when the owner switches payment

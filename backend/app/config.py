@@ -166,6 +166,7 @@ class Settings:
     # Stock photos for owners' websites (pexels.com/api — free key). Blank = websites use their own uploads or designed artwork.
     pexels_api_key: str = os.getenv("PEXELS_API_KEY", "").strip()
     elevenlabs_api_base: str = os.getenv("ELEVENLABS_API_BASE", "https://api.elevenlabs.io").rstrip("/")
+    aisensy_profit_note_campaign: str = os.getenv("AISENSY_PROFIT_NOTE_CAMPAIGN", "")  # to the owner, Mondays: {{1}} first name, {{2}} business, {{3}} the note; a "Listen now" button to /profit-note
     aisensy_owner_alert_campaign: str = os.getenv("AISENSY_OWNER_ALERT_CAMPAIGN", "")  # to the owner: {{1}} business, {{2}} the message
     # CRM follow-up reminders on a Utility template of their own: {{1}} business, {{2}} who and what to follow up. Blank = the
     # owner-alert template above. Meta held owner alerts back as marketing (error 131049), so follow-ups get their own.

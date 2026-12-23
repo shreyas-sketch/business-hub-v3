@@ -132,6 +132,7 @@ DEFAULT_FEATURES: dict[str, dict] = {
     "brand_kit":       F("lite", "Structure", "Brand kit", "Your brand message in every version, your design system and ready designs", "/brand-kit", "owner"),
     "cash_flow":       F("lite", "Structure", "Cash flow", "The next 30 days of money in and out, day by day — see a shortfall before it comes", "/cash-flow", "manager"),
     # v2.2 — the Data area of the Membership
+    "profit_note":     F("lite", "Structure", "Monday profit note", "Every Monday, a short voice note about what you kept last week, who owes you, and the one thing to do today", "/profit-note", "owner"),
     "expenses":        F("lite", "Structure", "Expenses", "Every company expense in one place: the bill, the GST you can claim back, and where the money went each month", "/expenses", "staff"),
     "bank_reader":     F("lite", "Structure", "Bank statement reader", "Upload a bank statement: money in and out, where it went, and the payments that repeat — into Expenses in one tap", "/bank-statement", "owner"),
     "gst_setaside":    F("lite", "Structure", "GST set-aside", "GST on your sales minus GST on your bills: about what to keep aside for the next GST payment", "/gst", "manager"),
@@ -233,6 +234,7 @@ CODE_LOCKED = ("lead_magnet", "win_back", "gst_setaside", "market_research", "ke
 SIGNUP_SETS = {"starter": "starter", "threeday": "threeday"}
 V23_NEW = ("engine_audit", "lead_ideas", "crm", "social_media", "brochures", "key_person")
 V24_NEW = ("prospects", "lead_brief", "deal_autofill", "call_coach", "ai_team", "growth_weekly", "quick_answers")
+V26_NEW = ("profit_note",)     # off until the admin switches it on (Admin → Features & plans)
 # Each feature's engine. Anything not listed here sits under "More" (only seen when the admin switches it on).
 DEFAULT_ENGINE = {
     "home": "start", "business_brain": "start", "engine_audit": "start",
@@ -248,12 +250,12 @@ DEFAULT_ENGINE = {
     "launch_kit": "brand", "competitor_watch": "brand",
     "key_person": "data", "expenses": "data", "tender_finder": "data", "bank_reader": "data", "gst_setaside": "data", "customer_risk": "data", "getting_paid": "data",
     "prospects": "lead", "lead_brief": "conversion", "deal_autofill": "conversion", "call_coach": "sales", "ai_team": "start",
-    "growth_weekly": "start", "quick_answers": "start",
+    "growth_weekly": "start", "quick_answers": "start", "profit_note": "data",
     "whatsapp_tool": "account", "plans_billing": "account", "connections": "account", "recordings": "account", "member_call": "account", "invite": "account",
     "team_logins": "account",
 }
 for _i, (_k, _f) in enumerate(DEFAULT_FEATURES.items()):
-    _f.update(key=_k, order=_i * 10, on=_k not in V23_NEW + V24_NEW, teaser=True, sub="", engine=DEFAULT_ENGINE.get(_k, "more"), show=True,
+    _f.update(key=_k, order=_i * 10, on=_k not in V23_NEW + V24_NEW + V26_NEW, teaser=True, sub="", engine=DEFAULT_ENGINE.get(_k, "more"), show=True,
               paid_only=False, grants_only=False, day=-1, starter=_k in STARTER, threeday=_k in THREEDAY,
               code_locked=_k in CODE_LOCKED)   # day -1: the engine's own day
 DEFAULT_FEATURES["business_brain"]["sub"] = "Business Brain"
