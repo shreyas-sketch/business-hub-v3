@@ -406,7 +406,7 @@ function Pack() {
           claimErr ? <FormError msg={claimErr} /> : <p className="small muted">Putting your pack into your hub…</p>
         ) : !save ? (
           <div className="row between">
-            <div className="stack" style={{ gap: 4 }}><b className="ev-save-t">Keep all of this in your own hub.</b><span className="small muted">Free. Your WhatsApp number and email, and a 6-digit code on WhatsApp.</span></div>
+            <div className="stack" style={{ gap: 4 }}><b className="ev-save-t">Keep all of this in your own hub.</b><span className="small muted">Your WhatsApp number and email, and a 6-digit code on WhatsApp.</span></div>
             <button className="btn primary" onClick={() => setSave(true)}>Save it to my hub</button>
           </div>
         ) : <SaveForm token={token} building={!["done", "failed"].includes(run.status)} onSaved={(r) => { setSaved(r); setRun({ ...run, saved: true, pending: r.pending }); setKick((k) => k + 1); }} />}
@@ -499,19 +499,25 @@ function SaveForm({ token, onSaved, building }) {
 
 const APPLIED = { knowledge: "Knowledge Hub", compliance: "Compliance calendar", brand: "Brand colours and logo", brand_message: "Brand message", website: "Website draft", lead_ideas: "Ways to get more leads" };
 
+const WAIT_MAX = 180_000;     // a pack that never finishes must not lock anyone out of their hub
+
 function Saved({ applied, pending }) {
+  // The business details arrive with the last pieces. Opened before that, the hub thinks there's no business yet and asks for it again.
+  const [waited, setWaited] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setWaited(true), WAIT_MAX); return () => clearTimeout(t); }, []);
+  const wait = !!pending && !waited;
   const a = applied || {};
   const kept = Object.entries(a).filter(([k, x]) => x === "kept" && APPLIED[k]).map(([k]) => APPLIED[k]);
   const trial = a.trial === "open" ? "the event's access is closed" : a.trial ? new Date(a.trial).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : null;
   return (
     <div className="stack">
       <h2>Saved. It's in your <em>hub</em>.</h2>
-      {pending && <p className="sub">The last pieces are still being written. They go into your hub by themselves in a minute or two.</p>}
+      {pending && <p className="sub">The last pieces are still being written. {wait ? "Your hub opens as soon as they're in." : "They go into your hub by themselves in a minute or two."}</p>}
       {a.all === "team" ? <p className="sub">This number is a team member's login, so the pack wasn't added to the business owner's hub.</p> : <>
         {trial && <p className="sub">Membership features are open for you until {trial}, so you can try everything in the sessions.</p>}
         {kept.length > 0 && <p className="small muted">You already had these, so we kept yours: {kept.join(", ")}.</p>}
       </>}
-      <button className="btn primary" onClick={() => { window.location.href = "/"; }}>Open my hub</button>
+      <button className="btn primary" disabled={wait} onClick={() => { window.location.href = "/"; }}>{wait ? "Finishing your hub…" : "Open my hub"}</button>
     </div>
   );
 }
