@@ -327,6 +327,7 @@ async def personalise(answers: dict, calc: dict) -> dict:
     """One Claude call; if it fails the checks, one more with the failures named; then the standard text field by field."""
     from .ai import blueprint_tasks as bt
     from .ai.provider import AIError, ClaudeUsage, complete_claude, live
+    from .services import note_ai_failure
 
     if not live():
         # no Claude (AI_PROVIDER=mock): every field is the standard text, and the record says so
@@ -344,6 +345,7 @@ async def personalise(answers: dict, calc: dict) -> dict:
             usage = usage.add(u)
         except AIError as e:
             log.warning("Blueprint: the Claude call failed (%s)", e)
+            await note_ai_failure("Business Blueprint", e)
             errors.append(str(e))
             continue
         cleaned = normalise(raw)

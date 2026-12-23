@@ -21,7 +21,7 @@ function AiCheck() {
       <div className="row between">
         <div className="stack" style={{ gap: 4 }}>
           <span className="label">AI engine</span>
-          <span className="small muted">Owners only ever see “the AI is busy”. This shows the real reason. It doesn't use anyone's runs.</span>
+          <span className="small muted">Owners only see that the AI is busy or unavailable. This shows the real reason. If the key is refused or the credit runs out, admins get a notice, and an email if their account has one. It doesn't use anyone's runs.</span>
         </div>
         <Busy className="btn sm ai" run={async () => setR(await api("/admin/ai/check", { method: "POST" }))}>Test the AI</Busy>
       </div>

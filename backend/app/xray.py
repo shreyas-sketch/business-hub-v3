@@ -206,6 +206,8 @@ async def make(owner: dict, by: dict) -> dict:
         brief = xray_tasks.clean(raw, f)
     except AIError as e:
         log.warning("X-Ray for %s: AI failed, rules used: %s", owner["_id"], e)
+        from .services import note_ai_failure
+        await note_ai_failure("X-Ray", e)
         brief, source = xray_tasks.rules_brief(f), "rules"
     from .ai.provider import live
     if not live():

@@ -171,6 +171,7 @@ def fill_known(items: list[dict], p: dict, past: list[dict]) -> None:
 async def draft(owner: dict, run: dict):
     """The runner: one draft quotation for one inquiry, with the inquiry told how it went."""
     from fastapi import HTTPException
+    from .services import AIDown
     lead = await db().leads.find_one({"_id": (run["job"].get("payload") or {}).get("lead_id"), "owner_id": owner["_id"]})
     if not lead:
         raise Skip("The inquiry was deleted, so no quotation was drafted.")
@@ -183,6 +184,7 @@ async def draft(owner: dict, run: dict):
         raise
     except HTTPException as e:
         text = ("No draft quotation: the AI tokens are used up. Add tokens, then tap Make quotation." if e.status_code == 402
+                else "AI is unavailable; our team has been told. The quotation will be made once it is back." if isinstance(e, AIDown)
                 else "The AI was busy, so the quotation will be tried again shortly." if e.status_code == 502
                 else f"No draft quotation: {e.detail if isinstance(e.detail, str) else 'the AI could not write it'}.")
         await set_status(lead["_id"], "drafting" if e.status_code == 502 else "failed", text, can_make=True)

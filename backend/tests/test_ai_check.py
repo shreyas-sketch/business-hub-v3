@@ -1,4 +1,4 @@
-"""Admin → Pulse → Test the AI: owners only ever see "the AI is busy", so the admin gets the engine's real reason and the fix,
+"""Admin → Pulse → Test the AI: owners never see the engine's own error, so the admin gets the engine's real reason and the fix,
 and the last failure an owner hit (in a hub feature or in an event pack)."""
 import dataclasses
 
@@ -45,7 +45,7 @@ async def test_a_failed_website_build_is_kept_for_the_check(client, monkeypatch)
         raise provider.AIError('anthropic 400: {"error":{"message":"Your credit balance is too low"}}')
     real_engine(monkeypatch, broken)
     r = await owner.post("/api/site/generate")
-    assert r.status_code == 502 and "busy" in r.json()["detail"]           # the owner's message is unchanged, and the run is back
+    assert r.status_code == 502 and "our team has been told" in r.json()["detail"]     # not "busy": trying again won't help
     admin = await new_owner(ADMIN)
     c = (await admin.post("/api/admin/ai/check")).json()
     assert c["ok"] is False and c["key_set"] and "out of credit" in c["fix"]

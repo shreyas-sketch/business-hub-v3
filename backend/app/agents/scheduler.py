@@ -14,7 +14,7 @@ from ..config import settings
 from ..db import db, now
 from . import runners  # noqa: F401  (attaches the built-in runners to the catalog)
 from .catalog import AGENTS, Spec, due_slot
-from .jobs import claim, execute, finish, is_on_for, job_claim_key, retry_later
+from .jobs import claim, execute, finish, hold, is_on_for, job_claim_key, retry_later
 
 log = logging.getLogger("agents")
 PAID = [t for t in plans.TIERS if t != "free"]
@@ -62,6 +62,8 @@ async def run_job(job: dict, at: datetime) -> bool:
     status, note = await execute(owner, spec, run)
     if status == "retry":
         await retry_later(job, at, note, run.get("retry_minutes"))
+    elif status == "hold":
+        await hold(job, at, note)
     else:
         await finish(job, FINAL.get(status, "failed"), note, at)
     return True

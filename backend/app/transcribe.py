@@ -30,6 +30,16 @@ EXTENSIONS = {"audio/webm": "webm", "video/webm": "webm", "audio/ogg": "ogg", "a
 GEMINI_MIME = {"audio/x-wav": "audio/wav", "audio/wave": "audio/wav", "audio/x-m4a": "audio/m4a", "audio/x-flac": "audio/flac", "audio/mp3": "audio/mpeg"}
 
 
+async def _refused(error: str) -> Exception:
+    """What to raise for an engine's refusal: a refused key or an empty account tells the admins, and the owner that it's being fixed."""
+    from .ai.provider import needs_fix
+    from .services import AIDown, note_ai_failure
+    if not needs_fix(error):
+        return TranscribeError(error)
+    await note_ai_failure("voice note or recording", TranscribeError(error))
+    return AIDown()
+
+
 class TranscribeError(Exception):
     """The speech engine failed; the caller refunds the run and shows a plain message."""
 
@@ -52,7 +62,7 @@ async def transcribe(data: bytes, filename: str, content_type: str) -> str:
                 r = await client.post(OPENAI_URL, headers={"authorization": f"Bearer {settings.openai_api_key}"},
                                       data={"model": "whisper-1"}, files={"file": (_file_name(filename, mime), data, mime)})
             if r.status_code != 200:
-                raise TranscribeError(f"openai {r.status_code}: {r.text[:200]}")
+                raise await _refused(f"openai {r.status_code}: {r.text[:200]}")
             return str(r.json().get("text", "")).strip()
         if settings.gemini_api_key:
             model = settings.ai_model if settings.ai_model.startswith("gemini") else "gemini-2.5-flash"
@@ -66,7 +76,7 @@ async def transcribe(data: bytes, filename: str, content_type: str) -> str:
                                           {"text": prompt}]}],
                                           "generationConfig": {"maxOutputTokens": 8192, "temperature": 0}})
             if r.status_code != 200:
-                raise TranscribeError(f"gemini {r.status_code}: {r.text[:200]}")
+                raise await _refused(f"gemini {r.status_code}: {r.text[:200]}")
             parts = ((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
             return "".join(p.get("text", "") for p in parts).strip()
     except httpx.HTTPError as e:
