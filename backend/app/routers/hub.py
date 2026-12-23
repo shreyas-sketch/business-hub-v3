@@ -150,12 +150,15 @@ class Faq(BaseModel):
     a: str = Field(max_length=500)
 
 
+MAX_SITE_OFFERS = 30     # products or services on the website (Website.jsx has the same number)
+
+
 class SiteContent(BaseModel):
     headline: str = Field(min_length=3, max_length=120)
     subheadline: str = Field(default="", max_length=300)
     cta: str = Field(default="Get a quote on WhatsApp", max_length=40)
     about: str = Field(default="", max_length=1200)
-    offers: list[SiteOffer] = Field(default_factory=list, max_length=12)
+    offers: list[SiteOffer] = Field(default_factory=list, max_length=MAX_SITE_OFFERS)
     why: list[Item] = Field(default_factory=list, max_length=6)
     steps: list[Item] = Field(default_factory=list, max_length=6)
     faq: list[Faq] = Field(default_factory=list, max_length=10)
@@ -223,7 +226,7 @@ def _site_from_ai(result: dict) -> dict:
     from ..site_looks import NICHES
     niche = str(r.get("niche") or "").strip().lower()
     pains = [" ".join(str(x).split())[:90] for x in (r.get("pains") if isinstance(r.get("pains"), list) else []) if isinstance(x, str) and x.strip()][:4]
-    return SiteContent.model_validate({**r, "offers": lists["offers"][:12], "why": lists["why"][:6],
+    return SiteContent.model_validate({**r, "offers": lists["offers"][:MAX_SITE_OFFERS], "why": lists["why"][:6],
                                        "steps": lists["steps"][:6], "faq": lists["faq"][:10],
                                        "niche": niche if niche in NICHES else "", "pains": pains}).model_dump()
 

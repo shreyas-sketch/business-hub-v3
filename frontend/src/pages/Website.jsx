@@ -56,7 +56,8 @@ function PromptEditor({ dirty, saveFirst, onApplied }) {
         <div className="stack wp-preview">
           <span className="label">Preview · “{pv.instruction}”</span>
           {!pv.changed.length && (
-            <p className="small">{pv.new_facts?.length ? "Nothing changed yet: your request needs a fact your Knowledge Hub doesn't have — see below."
+            <p className="small">{(pv.left_out || []).some((x) => x.reason !== "invented") ? "Nothing changed on your page."
+              : pv.new_facts?.length ? "Nothing changed yet: your request needs a fact your Knowledge Hub doesn't have — see below."
               : pv.invented_left_out ? "Nothing changed: the only change the AI suggested used a number that isn't in your Knowledge Hub, so we left it out."
               : "Nothing on the page needs to change for this."}{pv.refunded ? " No AI token was used." : ""}</p>
           )}
@@ -71,6 +72,11 @@ function PromptEditor({ dirty, saveFirst, onApplied }) {
           ))}
           {(pv.left_out || []).filter((x) => x.reason === "invented").map((x) => (
             <p key={x.section} className="small" style={{ borderLeft: "2px solid var(--amber)", paddingLeft: 10 }}>We left out a number the AI added that isn't in your Knowledge Hub ({SECTION_LABEL[x.section] || x.section}: {x.numbers.join(", ")}), so that section stays as it is.</p>
+          ))}
+          {(pv.left_out || []).filter((x) => x.reason === "too_many" || x.reason === "too_long").map((x) => (
+            <p key={x.section} className="small" style={{ borderLeft: "2px solid var(--amber)", paddingLeft: 10 }}>{x.reason === "too_many"
+              ? `“${SECTION_LABEL[x.section] || x.section}” can hold up to ${x.max} items, so this change wasn't made. Remove one first, then ask again.`
+              : `The new text for “${SECTION_LABEL[x.section] || x.section}” didn't fit the page, so this change wasn't made. Ask for something shorter.`}</p>
           ))}
           {(pv.notes || []).map((n, i) => <p key={i} className="small muted">{n}</p>)}
           <div className="row">
@@ -452,7 +458,7 @@ export default function Website() {
             <Field label="About us"><textarea className="textarea" value={c.about} maxLength={1200} onChange={(e) => setC({ ...c, about: e.target.value })} /></Field>
           </div>
           <div className="panel">
-            <ListEditor label="What you offer" items={c.offers} setItems={(offers) => setC({ ...c, offers })} max={12} blank={{ name: "", description: "", price: "" }}
+            <ListEditor label="What you offer" items={c.offers} setItems={(offers) => setC({ ...c, offers })} max={30} blank={{ name: "", description: "", price: "" }}
               fields={[["name", "Product or service"], ["description", "One line about it", true], ["price", "Price (leave empty to quote)"]]} />
           </div>
           <div className="panel">
