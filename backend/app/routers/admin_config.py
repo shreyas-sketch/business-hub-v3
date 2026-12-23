@@ -36,6 +36,7 @@ class FeaturePatch(BaseModel):
     day: int | None = Field(default=None, ge=-1, le=3)
     starter: bool | None = None   # in the L0 starter set new signups get (Admin → Onboarding)
     threeday: bool | None = None  # in the 3-Day set signups from a 3-Day cohort link get (Admin → Live event)
+    code_locked: bool | None = None   # closed while an access code is what opens the hub, until they pay
 
 
 class MenuIn(BaseModel):

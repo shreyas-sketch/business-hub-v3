@@ -70,6 +70,42 @@ async def test_a_new_signup_is_shut_out_until_the_code_and_again_after_it(client
     assert m["business_name"] == PROFILE["name"]
 
 
+async def test_pages_the_event_does_not_use_stay_locked_on_a_code_until_they_pay(client):
+    a = await admin_with()
+    for k in plans.CODE_LOCKED + ("crm", "pipeline", "quotations", "money_owed", "inquiry_desk", "smart_dashboard"):      # in Membership and on, as on the live hub
+        assert (await a.patch(f"/api/admin/config/features/{k}", json={"on": True, "tier": "lite"})).status_code == 200
+    c = await new_owner("9838300011")
+    assert (await c.put("/api/business", json=PROFILE)).status_code == 200
+    assert (await c.post("/api/access-code", json={"code": "WEBINAR27"})).status_code == 200
+    m = await me(c)
+    assert {k for k, v in m["feature_locks"].items() if v["lock"] == "code"} == set(plans.CODE_LOCKED)
+    assert not any(m["features"][k] for k in plans.CODE_LOCKED)
+    for path in ("/api/expenses", "/api/win-back", "/api/lead-magnet"):
+        assert (await c.get(path)).status_code == 403, path
+    # what the event uses still works, follow-ups (which run on the CRM) included
+    assert all(m["features"][k] for k in ("website", "inquiry_desk", "pipeline", "quotations", "money_owed", "smart_dashboard", "sop_library", "crm"))
+    assert (await c.get("/api/crm/followups")).status_code == 200
+    user = await db().users.find_one({"_id": await uid(c)})
+    shown = {i["key"]: i["lock"] for g in plans.engine_menu(user, "owner") for i in g["items"] if i["locked"]}
+    assert shown["win_back"] == shown["expenses"] == "code"
+
+    r = await a.patch("/api/admin/config/features/win_back", json={"code_locked": False})      # the admin can open one
+    assert r.status_code == 200 and (await me(c))["features"]["win_back"]
+    await db().users.update_one({"_id": user["_id"]}, {"$set": {"access.lite": now() + timedelta(days=30)}})     # they pay
+    m = await me(c)
+    assert all(m["features"][k] for k in plans.CODE_LOCKED) and not any(v["lock"] == "code" for v in m["feature_locks"].values())
+
+
+async def test_code_locks_touch_nobody_else(client):
+    a = await admin_with(code=None, paid=False)
+    for k in plans.CODE_LOCKED:
+        await a.patch(f"/api/admin/config/features/{k}", json={"on": True, "tier": "lite"})
+    c = await new_owner("9838300012")
+    await db().users.update_one({"_id": await uid(c)}, {"$set": {"welcome": {"on": True, "at": now()}}})
+    m = await me(c)
+    assert all(m["features"][k] for k in plans.CODE_LOCKED)
+
+
 async def test_owners_from_before_keep_what_they_have(client):
     old = await new_owner("9838300002")
     await db().users.update_one({"_id": await uid(old)}, {"$set": {"welcome": {"on": True, "only": "starter", "at": now()}}})

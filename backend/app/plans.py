@@ -225,6 +225,10 @@ STARTER = ("home", "business_brain", "engine_audit", "smart_dashboard", "website
 # The admin can add or take out any feature (Admin → Features & plans → Edit).
 THREEDAY = ("home", "business_brain", "engine_audit", "website", "sop_library", "brand_kit", "social_media", "revenue_levers", "crm", "pipeline",
             "money_owed", "quotations", "inquiry_desk", "smart_dashboard", "expenses", "plans_billing")
+# Closed while an access code is what opens the hub: pages the one-day event doesn't use, shown locked until the owner pays.
+# CRM stays open: the follow-up reminders and the Dashboard's follow-ups run on it. The admin can change any feature
+# (Admin → Features & plans → Edit).
+CODE_LOCKED = ("lead_magnet", "win_back", "gst_setaside", "market_research", "key_person", "expenses", "bank_reader", "recordings")
 # What an owner's signup access can be limited to (user.welcome.only), and the feature flag that says a page is in that set
 SIGNUP_SETS = {"starter": "starter", "threeday": "threeday"}
 V23_NEW = ("engine_audit", "lead_ideas", "crm", "social_media", "brochures", "key_person")
@@ -250,7 +254,8 @@ DEFAULT_ENGINE = {
 }
 for _i, (_k, _f) in enumerate(DEFAULT_FEATURES.items()):
     _f.update(key=_k, order=_i * 10, on=_k not in V23_NEW + V24_NEW, teaser=True, sub="", engine=DEFAULT_ENGINE.get(_k, "more"), show=True,
-              paid_only=False, grants_only=False, day=-1, starter=_k in STARTER, threeday=_k in THREEDAY)   # day -1: the engine's own day
+              paid_only=False, grants_only=False, day=-1, starter=_k in STARTER, threeday=_k in THREEDAY,
+              code_locked=_k in CODE_LOCKED)   # day -1: the engine's own day
 DEFAULT_FEATURES["business_brain"]["sub"] = "Business Brain"
 # The tender finder is being tried out with one account: open only where the admin grants it (Admin → grants).
 DEFAULT_FEATURES["tender_finder"]["grants_only"] = True
@@ -259,7 +264,8 @@ DEFAULT_FEATURES["tender_finder"]["grants_only"] = True
 DEFAULT_FEATURES["control_room"]["path"] = None
 
 FEATURE_EDITABLE = {"tier": str, "group": str, "label": str, "what": str, "order": int, "on": bool, "teaser": bool,
-                    "engine": str, "show": bool, "paid_only": bool, "grants_only": bool, "day": int, "starter": bool, "threeday": bool}
+                    "engine": str, "show": bool, "paid_only": bool, "grants_only": bool, "day": int, "starter": bool, "threeday": bool,
+                    "code_locked": bool}
 
 # Hub-wide settings outside the registry (the v2.3 setup turns the engine menu on; the admin edits the account links).
 DEFAULT_UI = {"menu": "groups", "community_link": "", "support_email": "", "pay_monthly_link": "", "pay_yearly_link": "", "v23": None,
@@ -448,6 +454,11 @@ def code_trial(user: dict) -> dict | None:
     return t if t.get("reason") == "code" and _valid(t.get("until"), now()) and not is_paid(user) else None
 
 
+def code_closed(user: dict, feature: str) -> bool:
+    """A page the access code doesn't open: it opens once the owner pays."""
+    return bool((META.get(feature) or {}).get("code_locked")) and code_trial(user) is not None
+
+
 def signup_set(user: dict) -> str | None:
     """'starter' or 'threeday' while the owner's signup access is limited to that set (until they pay), else None."""
     w = user.get("welcome") or {}
@@ -500,7 +511,7 @@ def has(user: dict, feature: str) -> bool:
         return feature in WALL_OPEN
     if granted(user, feature):
         return True
-    if m.get("grants_only") or starter_locked(user, feature):
+    if m.get("grants_only") or starter_locked(user, feature) or code_closed(user, feature):
         return False
     if rank(effective_plan(user)) < rank(m["tier"]):
         return False
@@ -615,7 +626,7 @@ def feature_view(key: str) -> dict:
             "role": m["role"], "order": m["order"], "on": m["on"], "teaser": m["teaser"], "core": m["core"],
             "engine": m.get("engine", "more"), "show": m.get("show", True), "paid_only": m.get("paid_only", False),
             "grants_only": m.get("grants_only", False), "day": m.get("day", -1), "starter": m.get("starter", False),
-            "threeday": m.get("threeday", False)}
+            "threeday": m.get("threeday", False), "code_locked": m.get("code_locked", False)}
 
 
 def ladder() -> list[dict]:
@@ -661,7 +672,7 @@ def engine_menu(owner: dict, role: str) -> list[dict]:
             continue
         sections[m.get("engine") if m.get("engine") in sections else "more"].append({
             "key": key, "path": m["path"], "label": m["label"], "sub": m.get("sub", ""), "locked": not unlocked,
-            "lock": None if unlocked else "day" if by_day else (signup_set(owner) if starter_locked(owner, key) else "plan"), "opens_day": feature_day(key) if by_day else None,
+            "lock": None if unlocked else "day" if by_day else (signup_set(owner) if starter_locked(owner, key) else "code" if code_closed(owner, key) else "plan"), "opens_day": feature_day(key) if by_day else None,
             "tier": m["tier"], "tier_name": PLANS[m["tier"]]["name"], "tier_short": PLANS[m["tier"]]["short"], "order": m["order"]})
     return [{"group": SECTION_LABEL[s], "section": s, "engine": s in ENGINE_DAY, "day": ENGINE_DAY.get(s),
              "items": sorted(items, key=lambda i: i["order"])} for s, items in sections.items() if items]

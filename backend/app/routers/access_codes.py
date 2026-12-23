@@ -1,5 +1,6 @@
 """
-Access codes: a code that opens the whole hub, free, until a set moment (the webinar's one-day code). The end is the same
+Access codes: a code that opens the hub, free, until a set moment (the webinar's one-day code), except the pages marked
+locked on access codes (plans.CODE_LOCKED, Admin → Features & plans), which open once the owner pays. The end is the same
 for everyone who uses it, so the timer at the top of the hub is the real one. Made in Admin → Onboarding.
 
 access_codes        {_id "BAI27DEC", ends_at (UTC), max_uses, uses, tokens, images, on, created_at, created_by}

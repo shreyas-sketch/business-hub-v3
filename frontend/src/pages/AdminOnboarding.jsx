@@ -52,7 +52,7 @@ function AccessCodes() {
   if (!codes) return null;
   return (
     <details className="panel">
-      <summary><b>Access codes</b> <span className="small muted">— open the whole hub free until a set time, with a timer at the top</span></summary>
+      <summary><b>Access codes</b> <span className="small muted">— open the hub free until a set time, with a timer at the top. Pages marked "locked on codes" in Features & plans open once they pay</span></summary>
       <div className="stack" style={{ marginTop: 12 }}>
         {codes.map((c) => (
           <div key={c.code} className="row between" style={{ flexWrap: "wrap", gap: 8 }}>

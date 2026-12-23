@@ -532,6 +532,8 @@ def _v23_me(owner: dict) -> dict:
             locks[k] = {"lock": "grant"}
         elif plans.starter_locked(owner, k):   # outside the L0 starter or 3-Day set given at signup: opens once they join
             locks[k] = {"lock": plans.signup_set(owner)}
+        elif plans.code_closed(owner, k):      # the access code doesn't open it: opens once they join
+            locks[k] = {"lock": "code"}
         elif plans.day_locked(owner, k):
             locks[k] = {"lock": "day", "opens_day": plans.feature_day(k)}
         elif m.get("paid_only") and plans.rank(plans.effective_plan(owner)) >= plans.rank(m["tier"]):
