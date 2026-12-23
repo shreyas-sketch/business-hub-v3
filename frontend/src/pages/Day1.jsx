@@ -243,8 +243,8 @@ function Save() {
               <div className="stack">
                 <a className="btn primary" href={full.png_url} download>Download the image</a>
                 <a className="btn" href={full.pdf_url} target="_blank" rel="noopener">Open the PDF</a>
-                <p className="small muted">It's saved in your free OwnerDesk. Set up your Business Brain next — the hub reads your website and builds you a page that catches enquiries.</p>
-                <Link className="btn money" to="/start">Open my free hub</Link>
+                <p className="small muted">It's saved in your OwnerDesk account. Set up your Business Brain next — the hub reads your website and builds you a page that catches enquiries.</p>
+                <Link className="btn money" to="/start">Open OwnerDesk</Link>
               </div>
             </div>
           </>
@@ -256,7 +256,7 @@ function Save() {
     <Frame>
       <span className="kicker">Save your report</span>
       <h1>Save it with your WhatsApp <em>code</em>.</h1>
-      <p className="sub">We send a 6-digit code to the WhatsApp number you typed for this report. It saves the full report — image and PDF — in a free account. No password.</p>
+      <p className="sub">We send a 6-digit code to the WhatsApp number you typed for this report. It saves the full report — image and PDF — in an OwnerDesk account. No password.</p>
       {!sent ? (
         <button className="btn primary" disabled={busy} onClick={send}>{busy ? "Sending…" : "Send my code"}</button>
       ) : (

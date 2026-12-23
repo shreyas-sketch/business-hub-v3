@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, attribution, rememberAttribution } from "../api.js";
+import { api, attribution, rememberAttribution, rupees } from "../api.js";
 import { Logo } from "../ui.jsx";
 
 const PILLARS = [
@@ -14,7 +14,7 @@ export default function Landing() {
   const [invite, setInvite] = useState(null);
   const [cohort, setCohort] = useState(null);
   const [showcase, setShowcase] = useState([]);
-  const [plans, setPlans] = useState([]);
+  const [plan, setPlan] = useState(null);
 
   useEffect(() => {
     rememberAttribution(params);
@@ -22,7 +22,7 @@ export default function Landing() {
     if (a.ref) api(`/public/invite/${encodeURIComponent(a.ref)}?src=${encodeURIComponent(a.src || "invite")}`).then((d) => d.valid && setInvite(d)).catch(() => {});
     if (a.c) api(`/public/cohort/${encodeURIComponent(a.c)}`).then((d) => d.valid && setCohort(d)).catch(() => {});
     api("/public/showcase").then(setShowcase).catch(() => {});
-    api("/public/plans").then(setPlans).catch(() => {});
+    api("/public/plans").then((all) => setPlan(all.find((p) => p.tier === "lite") || null)).catch(() => {});
   }, []);
 
   return (
@@ -34,24 +34,24 @@ export default function Landing() {
 
       {invite && (
         <div className="invite-banner">
-          <span><b>{invite.business || "A business owner"}</b> invited you. Your first {invite.trial_days} days include Membership features, free.</span>
-          <Link className="btn sm primary" to="/login">Claim it</Link>
+          <span><b>{invite.business || "A business owner"}</b> invited you to OwnerDesk.{invite.trial_days ? ` Your first ${invite.trial_days} days include Membership features, free.` : ""}</span>
+          <Link className="btn sm primary" to="/login">{invite.trial_days ? "Claim it" : "Create your account"}</Link>
         </div>
       )}
       {cohort && !invite && (
         <div className="invite-banner">
-          <span>Welcome from <b>{cohort.name || "the Business AI workshop"}</b>. Your hub is free — set it up during the session.</span>
+          <span>Welcome from <b>{cohort.name || "the Business AI workshop"}</b>. Create your account to get started.</span>
           <Link className="btn sm primary" to="/login">Start now</Link>
         </div>
       )}
 
       <section className="title-sheet hero" style={{ marginTop: 18 }}>
         <div className="hero-copy">
-          <span className="kicker">Free for business owners</span>
+          <span className="kicker">For business owners</span>
           <h1>Your business website, <em>live</em> in ten minutes.</h1>
-          <p className="sub" style={{ fontSize: 17 }}>Tell the AI about your business. It writes your brand message, builds a website with an inquiry form, and sends every new lead to your WhatsApp. Free — no card, no setup fee.</p>
+          <p className="sub" style={{ fontSize: 17 }}>Tell the AI about your business. It writes your brand message, builds a website with an inquiry form, and sends every new lead to your WhatsApp.</p>
           <div className="row">
-            <Link className="btn primary" to="/login">Start free with your mobile number</Link>
+            <Link className="btn primary" to="/login">Create your account</Link>
             <a className="btn ghost" href="#showcase">See what owners built</a>
           </div>
           <ul className="hero-points">
@@ -89,53 +89,32 @@ export default function Landing() {
         ) : <p className="muted">The first websites from this week's workshop will appear here.</p>}
       </section>
 
-      {plans.length > 0 && (
+      {plan && (
         <section style={{ padding: "72px 0 0", display: "grid", gap: 22 }} id="plans">
-          <div className="row between" style={{ alignItems: "flex-end" }}>
-            <div style={{ display: "grid", gap: 14 }}>
-              <span className="kicker">Six plans · one hub</span>
-              <h2>Start free. The same hub <em>grows</em> with you.</h2>
+          <span className="kicker">{plan.name}</span>
+          <h2>One plan. <em>Every engine.</em></h2>
+          <p className="sub">All 6 engines of your business, with {plan.runs.toLocaleString("en-IN")} AI tokens every month.</p>
+          <div className="plan-prices">
+            <div className="plan-price">
+              <span className="label">Monthly</span>
+              <span className="big money">{rupees(plan.price_minor)}<span className="small">/month</span></span>
             </div>
-            <p className="sub small">Each plan includes everything before it. Nothing to move or set up again.</p>
-          </div>
-          <div className="ladder">
-            {plans.map((p, i) => (
-              <div key={p.tier} className={`ladder-step${p.tier === "free" ? " free" : ""}`}>
-                <span className="ladder-n">{String(i + 1).padStart(2, "0")}</span>
-                <span className="label">{p.name}</span>
-                <b className={p.price_minor ? "ladder-price money" : "ladder-price"}>{price(p)}<small>{term(p)}</small></b>
-                <span className="small muted">{p.promise || p.pitch}</span>
-                <span className="ladder-meta">{p.runs.toLocaleString("en-IN")} AI tokens a month · {p.features} features</span>
+            {plan.price_year_minor ? (
+              <div className="plan-price best">
+                <span className="label">Yearly</span>
+                <span className="big money">{rupees(plan.price_year_minor)}<span className="small">/year</span></span>
               </div>
-            ))}
+            ) : null}
           </div>
+          <div><Link className="btn primary" to="/login">Create your account</Link></div>
         </section>
       )}
-
-      <section style={{ padding: "64px 0 0", display: "grid", gap: 16 }}>
-        <span className="kicker">Free today</span>
-        <h2>Start free. Unlock more when it <em>works</em> for you.</h2>
-        <p className="sub">Free includes your brand message, a live website with inquiries to WhatsApp, and 10 AI tokens a month. Membership removes the badge, replies to every new lead instantly on WhatsApp and gives you 150 runs a month, with two coaching calls.</p>
-        <div><Link className="btn" to="/login">Create my free hub</Link></div>
-      </section>
       <footer className="public-foot">
         <span>OwnerDesk, with Akshat Dani and Chirag J.</span>
         <Link to="/login">Log in</Link>
       </footer>
     </div>
   );
-}
-
-function price(p) {
-  return "₹" + ((p.price_minor || 0) / 100).toLocaleString("en-IN");
-}
-
-function term(p) {
-  if (!p.price_minor) return "free forever";
-  if (p.billing === "subscription") return "per month";
-  const d = p.access_days;
-  if (!d) return "once";
-  return `once · ${d % 365 === 0 ? `${d / 365} year${d > 365 ? "s" : ""}` : d % 30 === 0 ? `${d / 30} months` : `${d} days`}`;
 }
 
 /** A drawing of the hub on the hero, so first-time visitors see what they get before they sign up. Illustrative, not live data. */

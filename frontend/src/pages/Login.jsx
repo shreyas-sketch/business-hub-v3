@@ -62,7 +62,7 @@ export default function Login() {
   const switchTo = (w) => { setWay(w); setSent(null); setCode(""); setCodeFailed(false); setNeedName(false); if (w === "mobile" && mode === "forgot") setMode("login"); };
 
   const title = way === "email"
-    ? (mode === "register" ? <>Create your <em>free</em> hub.</> : mode === "forgot" ? <>Forgot your <em>password</em>?</> : <>Log in with your <em>email</em>.</>)
+    ? (mode === "register" ? <>Create your <em>account</em>.</> : mode === "forgot" ? <>Forgot your <em>password</em>?</> : <>Log in with your <em>email</em>.</>)
     : needName ? <>Welcome. What's your <em>name</em>?</> : sent ? <>Enter the <em>code</em>.</> : <>Log in with your <em>mobile</em>.</>;
 
   return (
@@ -148,11 +148,11 @@ export default function Login() {
                 <span className="hint">Your WhatsApp number: new inquiries and alerts come here. You can also log in with it later.</span>
               </label>
             )}
-            <button className="btn primary" disabled={busy}>{busy ? "One moment…" : mode === "register" ? "Create my free hub" : "Log in"}</button>
+            <button className="btn primary" disabled={busy}>{busy ? "One moment…" : mode === "register" ? "Create account" : "Log in"}</button>
             <p className="hint">
               {mode === "register"
                 ? <>Already have an account? <button type="button" className="linkbtn" onClick={() => setMode("login")}>Log in</button></>
-                : <><button type="button" className="linkbtn" onClick={() => { setMode("forgot"); setResetSent(null); }}>Forgot your password?</button> · New here? <button type="button" className="linkbtn" onClick={() => setMode("register")}>Create a free account</button></>}
+                : <><button type="button" className="linkbtn" onClick={() => { setMode("forgot"); setResetSent(null); }}>Forgot your password?</button> · New here? <button type="button" className="linkbtn" onClick={() => setMode("register")}>Create an account</button></>}
             </p>
           </form>
         )}

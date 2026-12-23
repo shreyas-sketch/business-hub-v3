@@ -120,6 +120,7 @@ async def test_event_links_and_invites_do_not_go_around_the_paywall(client):
     friend = await new_owner("9838300005")
     await db().users.update_one({"_id": await uid(friend)}, {"$set": {"ref_code": "FRIEND7"}})
     await db().cohorts.insert_one({"_id": "EVT-1", "code": "EVT-1", "name": "Event", "event": {"open": True, "ai": True}})
+    assert (await client.get("/api/public/invite/FRIEND7")).json()["trial_days"] == 0       # and the invite page doesn't promise free days
     for phone, extra in (("9838300006", {"cohort": "EVT-1"}), ("9838300007", {"ref": "FRIEND7", "src": "invite"})):
         c = await new_owner(phone, **extra)
         assert (await me(c))["paywall"], extra
