@@ -7,7 +7,7 @@ Features & plans, and the code's own defaults — and the tests written against 
 - The menu becomes Start, the 6 engines and Account. Only the features below show in it — his agreed list, plus five that
   were already live in main and stay on (Win-Back, Lead Response, WhatsApp chats, GST set-aside, research).
 - Features that other pages need keep working behind the scenes ("show" off).
-- Team logins stay on at their own plan, so existing Growth and LegacyWorkforce teams can still log in (KEEP).
+- Team logins stay on, in Membership and up (KEEP).
 - Everything else is switched off for everyone. The admin can switch any of it back on.
 - All of it is in the Membership plan (₹1,999 a month or ₹19,999 a year, paid outside the hub on Razorpay; the team marks
   the member as paid in Admin → Onboarding). The free plan keeps the Knowledge Hub, the Engine Audit and Plans.
@@ -65,8 +65,7 @@ BEHIND = {
     "whatsapp_tool": "account", "badge_off": "lead",
 }
 # Kept on at their own plan (tier untouched), in the Account menu only for owners whose plan has them. Team logins: switched
-# off, every manager and staff login of an existing Growth or LegacyWorkforce owner would be refused ("team access is paused").
-# No teaser, so the Membership menu stays as agreed.
+# off, every manager and staff login would be refused ("team access is paused"). No teaser: no locked Team on the free plan.
 KEEP = {"team_logins": "account"}
 # opened once the member pays: the brochures and linking Employz.ai. Connecting their own WhatsApp number (whatsapp_tool) is
 # open to event accounts too: WhatsApp chats, kept on in main, needs it, and event attendees were promised WhatsApp connections.
