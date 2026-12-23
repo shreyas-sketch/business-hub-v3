@@ -356,3 +356,43 @@ async def test_typed_edits_show_on_the_page_once_saved(client):
                                         "accent": got["accent"], "slug": got["slug"], "showcase": False})
     assert r.status_code == 200 and r.json()["content"]["headline"] == "Kitchens fitted in ten days flat"
     assert "Kitchens fitted in ten days flat" in (await client.get(f"/s/{site['slug']}")).text
+
+
+async def _adds_a_product(p, content, instruction):
+    return {"patch": {"offers": list(content.get("offers") or []) + [{"name": "Round bars", "description": None, "price": "₹ 95/Kg"}]},
+            "new_facts": [], "notes": ["Added Round bars at ₹ 95/Kg."]}, None
+
+
+async def _site_with_products(uid: str, n: int) -> None:
+    await db().sites.update_one({"owner_id": uid}, {"$set": {"content.offers": [{"name": f"Bar {chr(65 + i % 26)}{i}", "description": "", "price": ""} for i in range(n)]}})
+
+
+async def test_a_thirteenth_product_can_be_added_with_a_prompt(client, monkeypatch):
+    c, uid, site = await owner_on("9852000093", "free")
+    await _site_with_products(uid, 12)
+    monkeypatch.setattr(sitemagnets.site_tasks, "site_patch", _adds_a_product)
+    pv = (await c.post("/api/site/prompt", json={"instruction": "Add product Round bars ₹ 95/Kg"})).json()
+    assert pv["changed"] == ["offers"] and pv["left_out"] == [] and pv["notes"] == ["Added Round bars at ₹ 95/Kg."]
+    after = (await c.post("/api/site/prompt/apply")).json()["content"]
+    assert len(after["offers"]) == 13 and after["offers"][-1] == {"name": "Round bars", "description": "", "price": "₹ 95/Kg"}
+    assert "Round bars" in (await client.get(f"/s/{site['slug']}")).text
+
+
+async def test_a_full_product_list_says_why_nothing_changed(client, monkeypatch):
+    c, uid, site = await owner_on("9852000094", "free")
+    await _site_with_products(uid, 30)
+    monkeypatch.setattr(sitemagnets.site_tasks, "site_patch", _adds_a_product)
+    pv = (await c.post("/api/site/prompt", json={"instruction": "Add product Round bars ₹ 95/Kg"})).json()
+    assert pv["changed"] == [] and pv["refunded"] is True
+    assert pv["left_out"] == [{"section": "offers", "reason": "too_many", "max": 30}] and pv["invented_left_out"] is False
+    assert pv["notes"] == []          # never "Added …" for a change that wasn't made
+
+
+async def test_text_too_long_for_the_page_says_so(client, monkeypatch):
+    c, uid, site = await owner_on("9852000095", "free")
+
+    async def long_button(p, content, instruction):
+        return {"patch": {"cta": "Message us on WhatsApp for a free quotation today"}, "new_facts": [], "notes": ["Changed the button."]}, None
+    monkeypatch.setattr(sitemagnets.site_tasks, "site_patch", long_button)
+    pv = (await c.post("/api/site/prompt", json={"instruction": "Make the button say more"})).json()
+    assert pv["changed"] == [] and pv["left_out"] == [{"section": "cta", "reason": "too_long"}] and pv["notes"] == []

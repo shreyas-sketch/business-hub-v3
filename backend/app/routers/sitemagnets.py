@@ -41,7 +41,7 @@ from ..context import Ctx, feature
 from ..db import db, now, public
 from ..services import new_id, refund_latest, run_ai, track
 from ..sites import base_for, site_url
-from .hub import SiteContent, profile_of, site_view
+from .hub import MAX_SITE_OFFERS, SiteContent, _blank_nulls, profile_of, site_view
 
 router = APIRouter()
 MAX_MAGNETS = 5
@@ -50,6 +50,7 @@ VERSIONS_KEPT = 10
 SECTION_NAMES = {"headline": "the headline", "subheadline": "the line under the headline", "cta": "the button text", "about": "About us",
                  "offers": "What you offer", "why": "Why customers choose you", "steps": "How it works", "faq": "the questions"}
 NUM = re.compile(r"\d+(?:[.,]\d+)*")
+LIST_MAX = {"offers": MAX_SITE_OFFERS, "why": 6, "steps": 6, "faq": 10}     # SiteContent's limits, for the message to the owner
 
 
 # ═════════════════════════ 1. Edit the website by prompt ═════════════════════════
@@ -113,21 +114,23 @@ def _guard(patch: dict, content: dict, brain: str, ai_facts: list[str], instruct
         if not any(n in _numbers(f) for f in facts):
             m = re.search(rf"\b{re.escape(n)}\b[^.,;!?\n]{{0,30}}", instruction)
             facts.append(site_tasks.PAGE_WORDS.sub("", re.sub(r"\s+", " ", m.group(0) if m else n)).strip(" ,."))
-    # the patch must still make a valid page; a section that doesn't is left out
+    # the patch must still make a valid page; a section that doesn't is left out, and the preview says why
     valid = {}
     for key, value in kept.items():
         try:
             SiteContent.model_validate({**content, **valid, key: value})
             valid[key] = SiteContent.model_validate({**content, key: value}).model_dump()[key]
         except Exception:  # noqa: BLE001
-            continue
+            most = LIST_MAX.get(key)
+            too_many = isinstance(value, list) and most and len(value) > most
+            left_out.append({"section": key, "reason": "too_many", "max": most} if too_many else {"section": key, "reason": "too_long"})
     return valid, facts[:8], left_out
 
 
 def _shape(r: dict) -> dict:
     if not isinstance(r, dict) or not isinstance(r.get("patch"), dict):
         raise ValueError("no patch")
-    return {"patch": r["patch"], "new_facts": [str(x)[:120] for x in (r.get("new_facts") or []) if str(x).strip()][:8],
+    return {"patch": _blank_nulls(r["patch"]), "new_facts": [str(x)[:120] for x in (r.get("new_facts") or []) if str(x).strip()][:8],
             "notes": [str(x)[:200] for x in (r.get("notes") or []) if str(x).strip()][:4]}
 
 
@@ -161,7 +164,9 @@ async def site_prompt(body: PromptIn, ctx: Ctx = Depends(feature("website", "own
     patch = {k: patch[k] for k in changed}
     # nothing to apply (a fact the Hub doesn't have, or a made-up number left out): the owner isn't charged for it
     refunded = not changed and await refund_latest(ctx.owner, "site_prompt")
-    pv = {"instruction": body.instruction.strip(), "patch": patch, "changed": changed, "new_facts": facts, "notes": r["notes"],
+    # the AI's notes describe the edit it wrote ("Added …"): not shown when that edit was held back and nothing changed
+    notes = [] if left_out and not changed else r["notes"]
+    pv = {"instruction": body.instruction.strip(), "patch": patch, "changed": changed, "new_facts": facts, "notes": notes,
           "left_out": left_out, "at": now(), "base_updated_at": site.get("updated_at"), "refunded": refunded}
     await db().sites.update_one({"_id": site["_id"]}, {"$set": {"prompt_preview": pv}})
     await track("site_prompt", ctx.ws, changed=len(changed))

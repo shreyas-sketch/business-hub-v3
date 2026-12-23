@@ -13,7 +13,7 @@ SECTIONS = {
     "subheadline": "one sentence under the headline",
     "cta": "the main button text (max 5 words)",
     "about": "the About us text (2-4 sentences)",
-    "offers": "the list of offers [{name, description, price}] — names and prices exactly as in the profile",
+    "offers": "the list of offers [{name, description, price}] — names and prices exactly as in the profile (max 30)",
     "why": "why customers choose us [{title, text}] (max 6)",
     "steps": "how working with us goes [{title, text}] (max 6)",
     "faq": "questions and answers [{q, a}] (max 10)",
@@ -92,7 +92,7 @@ async def site_patch(p: dict, content: dict, instruction: str):
     return await complete(RULES, f"""{profile_text(p)}
 
 The website's current content (JSON):
-{json.dumps(content, ensure_ascii=False)[:6000]}
+{json.dumps(content, ensure_ascii=False)[:24000]}
 
 The owner asks: "{instruction}"
 
@@ -104,7 +104,7 @@ their business). When the request states a fact (a number of years, projects, cu
 the profile, put it on the page as asked AND list it in "new_facts", so it is saved to their Knowledge Hub too.
 Never add a number or claim that is in neither the profile nor the request.
 If the request is about layout or colours (things you can't change), say so in "notes".
-JSON only: {{"patch": {{"section": value}}, "new_facts": ["..."], "notes": ["..."]}}""", mock, 3000)
+JSON only: {{"patch": {{"section": value}}, "new_facts": ["..."], "notes": ["..."]}}""", mock, 8000)
 
 
 # ───────────────────────── v2.3: a website from their own site or from the 4 answers ─────────────────────────
