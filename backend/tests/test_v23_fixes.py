@@ -48,8 +48,10 @@ async def test_existing_growth_teams_still_log_in_on_the_v23_setup(client):
     menu = (await owner.get("/api/me")).json()["menu"]
     account = next(g for g in menu if g["section"] == "account")
     assert any(i["key"] == "team_logins" and not i["locked"] for i in account["items"])
-    # a Membership owner's menu stays as agreed: no Team, not even as a locked teaser
+    # a Membership owner has Team too, with 3 logins; the free plan doesn't show it, not even as a locked teaser
     member = await v23_member("9800900006")
     keys = [i["key"] for g in (await member.get("/api/me")).json()["menu"] for i in g["items"]]
-    assert "team_logins" not in keys
-    assert (await member.get("/api/team")).status_code == 403
+    assert "team_logins" in keys and (await member.get("/api/team")).json()["limit"] == 3
+    free = await v23_member("9800900007", paid=False)
+    assert "team_logins" not in [i["key"] for g in (await free.get("/api/me")).json()["menu"] for i in g["items"]]
+    assert (await free.get("/api/team")).status_code == 403

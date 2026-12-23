@@ -17,6 +17,7 @@ export default function Home() {
   const { me, refresh } = useHub();
   const [leads] = useLoad("/leads");
   const owner = me.workspace.role === "owner";
+  const team = me.workspace.is_team;   // setting the business up is the owner's job: the team gets their pages and what's waiting
   const [week, reloadWeek] = useMaybe(me.features.week && canAct(me, "manager") ? "/week" : null);
   const [score] = useMaybe(owner && me.features.business_score ? "/score" : null);
   const latest = score?.latest;
@@ -48,7 +49,7 @@ export default function Home() {
   const groupOf = Object.fromEntries((me.menu || []).flatMap((g) => g.items.map((it) => [it.key, [g.group, it]])));
   // the pages owners open most, in this order, among the ones this person has
   const shortcuts = ["inquiry_desk", "leads", "website", "ai_writer", "quotations", "money_owed", "customers", "content_calendar", "brand_kit", "cash_flow",
-    "compliance_calendar", "launch_kit"].filter((k) => usable.has(k)).slice(0, 6).map((k) => groupOf[k]);
+    "compliance_calendar", "launch_kit", ...(team ? ["crm", "pipeline", "sop_library", "social_media", "expenses"] : [])].filter((k) => usable.has(k)).slice(0, 6).map((k) => groupOf[k]);
   const waiting = [
     newLeads > 0 && [me.features.inquiry_desk ? "/inquiries" : "/leads", newLeads, `${newLeads === 1 ? "Inquiry" : "Inquiries"} to reply to`],
     me.approvals_waiting > 0 && ["/approvals", me.approvals_waiting, `${me.approvals_waiting === 1 ? "Message" : "Messages"} in your Send list`],
@@ -57,8 +58,8 @@ export default function Home() {
 
   return (
     <Sheet
-      title={nextIdx === -1 ? <>Your hub is <em>working</em>.</> : <>{first ? `${first}, here's` : "Here's"} your next <em>step</em>.</>}
-      sub={nextIdx === -1 ? `${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}. Here's what needs you today.` : null}>
+      title={team ? <>{first ? `${first}, here's` : "Here's"} your <em>work</em>.</> : nextIdx === -1 ? <>Your hub is <em>working</em>.</> : <>{first ? `${first}, here's` : "Here's"} your next <em>step</em>.</>}
+      sub={nextIdx === -1 || team ? `${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}. Here's what needs you today.` : null}>
       {me.notices.length > 0 && (
         <div className="notice">
           <span>{me.notices[0].text}</span>
@@ -87,13 +88,12 @@ export default function Home() {
             </div>
           )}
 
-          {next ? (
+          {team ? null : next ? (
             <div className="panel active">
               <span className="label">Next step</span>
               <h2>{next.title}</h2>
               <p className="muted">{next.text}</p>
-              {next.to === "/start" && me.workspace.is_team ? <p className="small muted">The owner sets this up from their own login.</p>
-                : <div><Link className="btn primary" to={next.to}>{next.cta}</Link></div>}
+              <div><Link className="btn primary" to={next.to}>{next.cta}</Link></div>
             </div>
           ) : (
             <div className="panel">
@@ -103,15 +103,13 @@ export default function Home() {
             </div>
           )}
 
-          <div className={`progress ${steps.length === 5 ? "five" : ""}`} aria-label="Getting started">
+          {!team && <div className={`progress ${steps.length === 5 ? "five" : ""}`} aria-label="Getting started">
             {steps.map(([k, , label, to, done], i) => {
               const cls = done ? "done" : i === nextIdx ? "now" : "";
               const body = <><span className="state">{i + 1}. {done ? "Done" : i === nextIdx ? "Do this next" : "To do"}</span><span>{label}</span></>;
-              // only the owner can open the business set-up: for the team this step shows where things stand, without a link
-              return to === "/start" && me.workspace.is_team ? <div key={k} className={cls}>{body}</div>
-                : <Link key={k} to={to} className={cls} style={{ color: "inherit", textDecoration: "none" }}>{body}</Link>;
+              return <Link key={k} to={to} className={cls} style={{ color: "inherit", textDecoration: "none" }}>{body}</Link>;
             })}
-          </div>
+          </div>}
 
           {shortcuts.length > 0 && (
             <div className="stack" style={{ gap: 10 }}>
@@ -139,9 +137,9 @@ export default function Home() {
               <span className="small muted">{newLeads} new</span></Link>
             <div><span className="label">AI tokens left</span><span className="num aqua">{me.runs.left}</span>
               <span className="small muted">{me.runs.used} of {me.runs.allowance} used{me.runs.bonus ? `, ${me.runs.bonus} bonus` : ""}</span></div>
-            <Link to="/website" className="wide"><span className="label">Website</span>
+            {!team && <Link to="/website" className="wide"><span className="label">Website</span>
               <span style={{ fontWeight: 600, fontSize: 18 }}>{me.site?.status === "live" ? "Live" : me.site ? "Draft" : "Not built yet"}</span>
-              <span className="small" style={{ color: "var(--aqua)" }}>{me.site?.status === "live" ? me.site.url.replace(/^https?:\/\//, "") : "Open website"}</span></Link>
+              <span className="small" style={{ color: "var(--aqua)" }}>{me.site?.status === "live" ? me.site.url.replace(/^https?:\/\//, "") : "Open website"}</span></Link>}
           </div>
 
           {score && (

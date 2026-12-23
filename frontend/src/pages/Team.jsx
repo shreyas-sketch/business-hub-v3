@@ -4,8 +4,8 @@ import { Busy, Copy, Field, Gate, Modal, Sheet, useHub, useLoad } from "../ui.js
 import "./team.css";
 
 const ROLES = {
-  manager: { label: "Manager", can: "Leads, tasks, meetings, money owed, approvals and insights." },
-  staff: { label: "Staff", can: "Leads, their own tasks, SOPs, meetings (to read) and GPT bots." },
+  manager: { label: "Manager", can: "Everything staff can open, plus money, sales and the dashboard." },
+  staff: { label: "Staff", can: "Everyday work: enquiries, customers and SOPs." },
 };
 
 
@@ -49,10 +49,11 @@ function TeamInner() {
       sub="Each person logs in with their own mobile number and sees only what their role needs. You can change a role or remove someone at any time.">
       <div className="grid2">
         {Object.entries(ROLES).map(([k, r]) => (
-          <div key={k} className="role-card"><span className="label">{r.label}</span><span className="small">{r.can}</span></div>
+          <div key={k} className="role-card"><span className="label">{r.label}</span><span className="small">{r.can}</span>
+            {team?.opens?.[k]?.length > 0 && <span className="small muted">Opens: {team.opens[k].join(", ")}.</span>}</div>
         ))}
       </div>
-      <p className="small muted">Only you see the Business Brain, website settings, the team, and plans and billing.</p>
+      <p className="small muted">Only you see the Knowledge Hub, website settings, the team, and plans and billing. Your team uses your AI tokens.</p>
 
       {!team ? <div className="panel muted">Loading…</div> : (
         <>

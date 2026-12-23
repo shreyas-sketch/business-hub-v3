@@ -1,5 +1,5 @@
 """
-Team tools (Growth Mentorship and up): team logins with roles, team tasks, strategic and tactical meetings with the
+Team tools: team logins with roles (Membership and up), and, from Growth Mentorship, team tasks, strategic and tactical meetings with the
 meeting actions agent — plus voice-note transcription (for SOPs, meetings, onboarding, the English polisher, quotations).
 
 Other modules add tasks through `create_task(ws, actor, title, assignee_id=None, due=None, note="", source=None)`.
@@ -106,7 +106,9 @@ async def get_team(ctx: Ctx = Depends(feature("team_logins", "owner"))):
                         "joined_at": at.isoformat() if at else None,
                         "last_seen_at": u["last_seen_at"].isoformat() if u.get("last_seen_at") else None})
     invites = [_invite_view(i, business) async for i in db().team_invites.find({"owner_id": ctx.ws, "status": "pending"}).sort("created_at", -1)]
-    return {"members": members, "invites": invites, "limit": team_limit(ctx.owner), "used": len(members) + len(invites),
+    # what each role opens on this owner's plan, from the menu itself, so the page never promises more or less than they get
+    opens = {r: [i["label"] for g in plans.menu_for(ctx.owner, r) for i in g["items"] if not i["locked"]] for r in ("manager", "staff")}
+    return {"members": members, "invites": invites, "opens": opens, "limit": team_limit(ctx.owner), "used": len(members) + len(invites),
             "login_url": f"{settings.app_url}/login"}
 
 

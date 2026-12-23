@@ -66,13 +66,15 @@ async def runs_used(c) -> int:
 # ───────────────────────── plans and roles ─────────────────────────
 async def test_team_tools_locked_below_growth(client):
     owner, _, _ = await owner_on("9832000010", plan="program")
-    for method, path, body in (("GET", "/api/team", None), ("POST", "/api/team/invites", {"phone": "9832000011", "name": "Ravi"}),
-                               ("GET", "/api/tasks", None), ("POST", "/api/tasks", {"title": "Call bank"}),
+    assert (await owner.get("/api/team")).json()["limit"] == 3          # team logins are part of Membership; tasks and meetings are not
+    for method, path, body in (("GET", "/api/tasks", None), ("POST", "/api/tasks", {"title": "Call bank"}),
                                ("GET", "/api/meetings", None), ("POST", "/api/meetings", {"type": "tactical", "date": "2026-10-05"}),
                                ("GET", "/api/team/people", None)):
         r = await owner.request(method, path, json=body)
         assert r.status_code == 403 and r.json()["detail"]["code"] == "locked", (path, r.text)
     free, _, _ = await owner_on("9832000012", plan=None)
+    assert (await free.get("/api/team")).status_code == 403
+    assert (await free.post("/api/team/invites", json={"phone": "9832000011", "name": "Ravi"})).status_code == 403
     r = await free.post("/api/voice/transcribe", files={"file": ("n.webm", b"abc", "audio/webm")})
     assert r.status_code == 403 and r.json()["detail"]["feature"] == "voice_sop"
 
