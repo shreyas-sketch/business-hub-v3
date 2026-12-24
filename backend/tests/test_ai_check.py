@@ -66,3 +66,23 @@ def test_app_url_keeps_only_the_scheme_and_host():
     assert _origin(" https://hub.example.in/ ") == "https://hub.example.in"
     assert _origin("hub.example.in") == "https://hub.example.in"
     assert _origin("http://localhost:8000") == "http://localhost:8000"
+
+
+async def test_an_unreadable_answer_is_asked_for_once_more(monkeypatch):
+    import pytest
+    asked = []
+
+    async def broken_once(*a, **k):
+        asked.append(1)
+        return provider._json('{"fixes": ["Say "hello" first"]}' if len(asked) == 1 else '{"fixes": ["Say hello first"]}'), provider.Usage()
+    real_engine(monkeypatch, broken_once)
+    assert (await provider.complete("s", "p", lambda: {}))[0] == {"fixes": ["Say hello first"]} and len(asked) == 2
+
+    async def always_broken(*a, **k):
+        asked.append(1)
+        return provider._json("no JSON here"), provider.Usage()
+    asked.clear()
+    real_engine(monkeypatch, always_broken)
+    with pytest.raises(provider.AIError, match="unreadable"):
+        await provider.complete("s", "p", lambda: {})
+    assert len(asked) == 2          # once more, never a loop

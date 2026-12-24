@@ -34,14 +34,14 @@ async def test_the_name_changes_on_the_live_website_and_in_its_text_and_the_addr
     old = PROFILE["name"]
     site = await db().sites.find_one({"owner_id": uid})
     content = {**site["content"], "about": f"{old} builds homes. Ask {old}!", "headline": f"Meet {old}s neighbours",
-               "offers": [{"name": f"{old} kitchen", "description": "", "price": ""}]}
+               "offers": [{"name": "Kitchen", "description": f"Built by {old}.", "price": ""}]}
     await db().sites.update_one({"_id": site["_id"]}, {"$set": {"content": content, "generated_content": content, "prompt_preview": {"patch": {}}}})
     r = await c.put("/api/business/name", json={"name": "  Farm   Services "})
     assert r.status_code == 200 and r.json() == {"name": "Farm Services", "website_updated": True}, r.text
     after = await db().sites.find_one({"_id": site["_id"]})
     assert after["content"]["about"] == "Farm Services builds homes. Ask Farm Services!"
     assert after["content"]["headline"] == f"Meet {old}s neighbours"          # only the whole name
-    assert after["content"]["offers"][0]["name"] == f"{old} kitchen"          # what they sell is theirs
+    assert after["content"]["offers"][0] == {"name": "Kitchen", "description": "Built by Farm Services.", "price": ""}
     assert after["generated_content"]["about"] == after["content"]["about"]   # still counts as a page they never edited
     assert after["slug"] == site["slug"] and "prompt_preview" not in after and after["status"] == "live"
     page = (await client.get(f"/s/{site['slug']}")).text
@@ -49,6 +49,18 @@ async def test_the_name_changes_on_the_live_website_and_in_its_text_and_the_addr
     assert (await c.get("/api/me")).json()["business_name"] == "Farm Services"
     b = await db().businesses.find_one({"owner_id": uid})
     assert b["city"] == PROFILE["city"] and len(b["offers"]) == 2      # nothing else in the profile moved
+
+
+def test_service_descriptions_get_the_new_name_unless_the_old_one_is_something_they_sell():
+    from app.routers.hub import rename_content
+    page = {"about": "Zuri is open.", "offers": [{"name": "Course", "description": "Part of Zuri's range.", "price": "Zuri 5"}, {"name": "Class"}]}
+    got = rename_content(page, "Zuri", "Nilgiri")
+    assert got["about"] == "Nilgiri is open." and got["offers"][0] == {"name": "Course", "description": "Part of Nilgiri's range.", "price": "Zuri 5"}
+    assert got["offers"][1]["name"] == "Class" and page["offers"][0]["description"] == "Part of Zuri's range."
+    shop = {"about": "Sweets is open.", "offers": [{"name": "Dry sweets", "description": "Sweets made fresh."}]}
+    got = rename_content(shop, "Sweets", "Mithai House")
+    assert got["about"] == "Mithai House is open." and got["offers"] == shop["offers"]
+    assert rename_content({"about": "Zuri"}, "Zuri", "Nilgiri").get("offers") in (None, [])
 
 
 async def test_the_name_can_hold_any_characters_and_a_bad_one_is_refused(client):
