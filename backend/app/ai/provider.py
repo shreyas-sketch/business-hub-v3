@@ -5,6 +5,7 @@ Every call returns (result, usage) so each run's token cost can be recorded and 
 """
 import asyncio
 import json
+import logging
 import random
 import re
 import time
@@ -14,6 +15,8 @@ from dataclasses import dataclass
 import httpx
 
 from ..config import settings
+
+log = logging.getLogger("hub")
 
 # Current Claude models think before answering, and thinking counts towards max_tokens: this keeps room for it so
 # the JSON answer itself is never cut off.
@@ -36,6 +39,11 @@ def live() -> bool:
     return settings.ai_provider != "mock"
 
 
+class Unreadable(AIError):
+    """The engine answered, but not in JSON the hub can read (now and then a quote mark slips through): asking again nearly
+    always works."""
+
+
 def _json(text: str) -> dict:
     clean = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
     try:
@@ -43,11 +51,11 @@ def _json(text: str) -> dict:
     except json.JSONDecodeError:
         m = re.search(r"\{[\s\S]*\}", clean)
         if not m:
-            raise AIError("The AI returned an unreadable answer")
+            raise Unreadable("The AI returned an unreadable answer")
         try:
             return json.loads(m.group(0))
         except json.JSONDecodeError as e:
-            raise AIError("The AI returned an unreadable answer") from e
+            raise Unreadable("The AI returned an unreadable answer") from e
 
 
 class Busy(AIError):
@@ -147,7 +155,7 @@ async def complete(system: str, prompt: str, mock, max_tokens: int = 1200, image
     if settings.ai_provider == "mock":
         return mock(), Usage()
     pool = engines()
-    attempts, last = 0, None
+    attempts, last, asked_again = 0, None, False
     while True:
         eng = _next(pool)
         if eng is None:     # every engine is resting: wait for the first one back
@@ -161,6 +169,13 @@ async def complete(system: str, prompt: str, mock, max_tokens: int = 1200, image
                     return await _call_once(eng.provider, system, prompt, mock, max_tokens, **({"images": images} if images else {}))
                 finally:
                     _current.reset(token)
+        except Unreadable:      # asked once more, straight away; a second one is reported
+            if asked_again:
+                raise
+            asked_again = True
+            log.warning("AI answer was unreadable, asking again (%s:%s)", eng.provider, eng.model)
+            attempts -= 1       # not the engine being busy or down: its own tries aren't used up
+            continue
         except Busy as e:
             eng.rest_until = time.monotonic() + (e.wait if e.wait is not None else min(2 ** attempts, 8) + random.random())
             last = e

@@ -208,7 +208,7 @@ class NameIn(BaseModel):
     name: str = Field(min_length=2, max_length=80)
 
 
-NAME_SECTIONS = ("headline", "subheadline", "about", "why", "steps", "faq")    # never the offers: "Sweets" may be a product too
+NAME_SECTIONS = ("headline", "subheadline", "about", "why", "steps", "faq")    # and the offers' descriptions (rename_content)
 
 
 def rename_in(value, old: str, new: str):
@@ -220,6 +220,16 @@ def rename_in(value, old: str, new: str):
     if isinstance(value, dict):
         return {k: rename_in(v, old, new) for k, v in value.items()}
     return value
+
+
+def rename_content(content: dict, old: str, new: str) -> dict:
+    """The website's words with the new name. What they sell keeps its own name and price, and its description too when the old
+    name is also something they sell ("Sweets" may be a product)."""
+    out = {k: rename_in(v, old, new) if k in NAME_SECTIONS else v for k, v in content.items()}
+    offers = content.get("offers") or []
+    if offers and not any(rename_in((o.get("name") or "").lower(), old.lower(), "") != (o.get("name") or "").lower() for o in offers):
+        out["offers"] = [{**o, "description": rename_in(o["description"], old, new)} if o.get("description") else o for o in offers]
+    return out
 
 
 @router.put("/business/name")
@@ -240,7 +250,7 @@ async def rename_business(body: NameIn, ctx: Ctx = Depends(owner_ctx)):
     updated = False
     site = await db().sites.find_one({"owner_id": ctx.ws})
     if site and site.get("content"):
-        content = {k: rename_in(v, old, name) if k in NAME_SECTIONS else v for k, v in site["content"].items()}
+        content = rename_content(site["content"], old, name)
         try:      # a new name can be longer: words that no longer fit the page stay as they are
             SiteContent.model_validate(content)
         except ValidationError:
@@ -250,7 +260,7 @@ async def rename_business(body: NameIn, ctx: Ctx = Depends(owner_ctx)):
             patch = {"content": content, "updated_at": now()}
             made = site.get("generated_content")
             if made:      # renamed the same way, so a page the owner never edited still counts as never edited
-                patch["generated_content"] = {k: rename_in(v, old, name) if k in NAME_SECTIONS else v for k, v in made.items()}
+                patch["generated_content"] = rename_content(made, old, name)
             r = await db().sites.update_one({"_id": site["_id"], "content": site["content"]}, {"$set": patch, "$unset": {"prompt_preview": ""}})
             updated = bool(r.modified_count)
     knowledge.after_save(ctx.owner, knowledge.changed_sections(b, {"name": name}))
