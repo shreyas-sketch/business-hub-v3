@@ -294,7 +294,17 @@ async def runner(owner: dict, run: dict):
     seen = setup.get("seen_at") or setup["updated_at"]
     if note["profit"] is None and run["at"] - seen > timedelta(days=QUIET_DAYS):
         raise Skip("No sales added and the page hasn't been opened for 4 weeks, so no message was sent.")
-    sound = None
+    sent = await send(owner, setup, note)
+    await db().profit_weeks.update_one({"_id": f"{ws}:{note['from']}"}, {"$set": {
+        "ws": ws, "from": note["from"], "sent_at": now(), "whatsapp": sent}}, upsert=True)
+    await notify(ws, "Your Monday profit note is ready.")
+    # the activity log is open to managers too, so it carries no amounts
+    return "Your Monday profit note is ready." + ("" if sent else " (Shown in the hub; the WhatsApp message didn't go out.)")
+
+
+async def send(owner: dict, setup: dict, note: dict) -> bool:
+    """The note to the owner's own WhatsApp, with its private link: on Mondays, or when the owner presses "Send to my WhatsApp now"."""
+    ws, sound = owner["_id"], None
     try:
         sound = await audio(owner, setup, note)      # ready before the owner taps; if it fails, the page tries again
     except Exception as e:  # noqa: BLE001 — the written note still goes out
@@ -311,11 +321,7 @@ async def runner(owner: dict, run: dict):
         campaign = settings.aisensy_owner_alert_campaign or settings.aisensy_digest_campaign
         params = [business, f"{words} {listen}: {settings.app_url.rstrip('/')}/listen/{code}"]
     sent = await whatsapp_template(owner["phone"], campaign, owner.get("name", ""), params, KEY, buttons=buttons)
-    await db().profit_weeks.update_one({"_id": f"{ws}:{note['from']}"}, {"$set": {
-        "ws": ws, "from": note["from"], "sent_at": now(), "whatsapp": bool(sent.get("sent"))}}, upsert=True)
-    await notify(ws, "Your Monday profit note is ready.")
-    # the activity log is open to managers too, so it carries no amounts
-    return "Your Monday profit note is ready." + ("" if sent.get("sent") else " (Shown in the hub; the WhatsApp message didn't go out.)")
+    return bool(sent.get("sent"))
 
 
 async def _ready(owners: list[dict]) -> set:

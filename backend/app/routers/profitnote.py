@@ -6,6 +6,7 @@ PUT   /api/profit-note/setup    {spend_per_100, monthly_costs, lang}
 PUT   /api/profit-note/sales    {week: "<Monday>", sales: ₹ or null} — null goes back to the sales in the hub
 POST  /api/profit-note/done     {done: bool} — the week's one job, ticked off
 PATCH /api/profit-note/switch   {on: bool} — the Monday message
+POST  /api/profit-note/send     the note to the owner's own WhatsApp now (SENDS_A_DAY)
 GET   /api/profit-note/audio    the voice note
 
 No login, from Monday's WhatsApp message (the code plays that one note for 7 days, and opens nothing else):
@@ -24,11 +25,13 @@ from .. import speech
 from ..agents import jobs
 from ..context import Ctx, feature
 from ..db import IST, db, now
+from ..security import rate_limit
 from ..services import track
 
 router = APIRouter(prefix="/api/profit-note")
 public = APIRouter()
 PRIVATE = {"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer"}
+SENDS_A_DAY = 10
 owner_only = feature(pn.KEY, "owner")
 
 
@@ -99,6 +102,18 @@ async def mark_done(body: DoneIn, ctx: Ctx = Depends(owner_only)):
 async def switch(body: OnIn, ctx: Ctx = Depends(owner_only)):
     await jobs.save_settings(ctx.ws, pn.KEY, {"on": body.on})
     return await pn.view(ctx.owner)
+
+
+@router.post("/send")
+async def send_now(ctx: Ctx = Depends(owner_only)):
+    if ctx.actor != ctx.ws:      # a coach or the team looking at this hub never messages the owner from here
+        raise HTTPException(403, "Only the business owner can send this.")
+    setup = await _setup(ctx)
+    await rate_limit(f"profit-send:{ctx.ws}", SENDS_A_DAY, 86400, f"You can send this {SENDS_A_DAY} times a day. Try again tomorrow.")
+    if not await pn.send(ctx.owner, setup, await pn.build(ctx.owner, setup)):
+        raise HTTPException(502, "WhatsApp didn't take the message. Try again in a minute.")
+    await track("profit_note_sent_now", ctx.ws)
+    return {"ok": True}
 
 
 @router.get("/audio")
