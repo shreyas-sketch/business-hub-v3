@@ -146,6 +146,7 @@ function Inner() {
           <span className="muted">{p.kept < 0 ? "short, after your costs (estimate)" : "is about what you kept, after your costs (estimate)"}</span></>}
         {data.voice && <Voice script={n.script} />}
         <div className="pn-lines" lang={data.setup.lang}>{n.lines.map((l) => <p key={l}>{l}</p>)}</div>
+        <div><Busy className="btn" run={async () => { await api("/profit-note/send", { method: "POST" }); toast("Sent to your WhatsApp"); }}>Send to my WhatsApp now</Busy></div>
       </div>
       <Job note={n} onSaved={setFresh} />
       <div className="panel">

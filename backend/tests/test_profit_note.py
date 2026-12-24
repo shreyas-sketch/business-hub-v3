@@ -228,3 +228,25 @@ async def test_the_link_makes_the_voice_later_when_monday_failed(client, monkeyp
     code = await pn.make_link("ws1", SETUP, {"from": "a", "to": "b", "script": "s", "lines": ["l"]}, None)
     assert [(await client.get(f"/listen/{code}/audio")).status_code for _ in range(7)] == [502] * 7
     assert len(calls) == pn.LISTEN_TRIES
+
+
+async def test_the_owner_can_send_it_to_their_own_whatsapp_now(client, monkeypatch):
+    m, uid = await member("9800460011")
+    assert (await m.post("/api/profit-note/send")).status_code == 400          # not set up yet
+    await m.put("/api/profit-note/setup", json=SETUP)
+    await m.put("/api/profit-note/sales", json={"week": "2026-11-16", "sales": 210000})
+    assert (await m.post("/api/profit-note/send")).json() == {"ok": True}
+    [wa] = [o async for o in db().outbox.find({"kind": "profit_note"})]
+    owner = await db().users.find_one({"_id": uid})
+    assert wa["to"] == owner["phone"] and "₹51,000" in wa["params"][1] and "/listen/" in wa["params"][1]
+    assert await run(uid) == 1                                                # Monday's own message still goes out
+    mgr, _ = await join(m, "9800460012", "Ravi", "manager")
+    assert (await mgr.post("/api/profit-note/send")).status_code == 403
+
+    async def refused(*a, **k):
+        return {"sent": False}
+    monkeypatch.setattr(pn, "whatsapp_template", refused)
+    assert (await m.post("/api/profit-note/send")).status_code == 502
+    for _ in range(8):
+        await m.post("/api/profit-note/send")
+    assert (await m.post("/api/profit-note/send")).status_code == 429
