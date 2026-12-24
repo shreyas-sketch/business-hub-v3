@@ -8,7 +8,7 @@ import "./levers.css";
 
 const n = (x) => Number(x) || 0;
 const pct = (x) => new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 }).format(x);
-const BLANK = { customers: "", avg_value: "", frequency: "", grow_customers: 10, grow_value: 10, grow_frequency: 10, funnel: {}, pledge: "" };
+const BLANK = { customers: "", avg_value: "", frequency: "", grow_customers: 10, grow_value: 10, grow_frequency: 10, margin: "", funnel: {}, pledge: "" };
 const KEYS = Object.keys(BLANK);
 const HINTS = {
   leads: "e.g. Publish the lead magnet and post 3 times a week",
@@ -22,6 +22,7 @@ const HINTS = {
 const bodyOf = (f) => ({
   customers: n(f.customers), avg_value: n(f.avg_value), frequency: n(f.frequency),
   grow_customers: n(f.grow_customers), grow_value: n(f.grow_value), grow_frequency: n(f.grow_frequency),
+  margin: f.margin === "" || f.margin == null ? null : n(f.margin),
   funnel: Object.fromEntries(Object.entries(f.funnel || {}).map(([k, v]) => [k, String(v || "").trim()]).filter(([, v]) => v)),
   pledge: String(f.pledge || "").trim(),
 });
@@ -30,6 +31,7 @@ const bodyOf = (f) => ({
 const LIMITS = [
   ["customers", "Customers a year", 1e9], ["avg_value", "Average sale", 1e10], ["frequency", "Purchases a year", 1000],
   ["grow_customers", "More customers", 500, "%"], ["grow_value", "Bigger sale", 500, "%"], ["grow_frequency", "More often", 500, "%"],
+  ["margin", "Your margin", 100, "%"],
 ];
 const BASE = ["customers", "avg_value", "frequency"];
 
@@ -282,6 +284,25 @@ export default function Levers() {
         <Stat label="New revenue" value={hasNumbers ? rs(r.new_revenue) : "—"} money note="a year, with the growth above" />
         <div className="stat"><span className="label">Growth</span><span className="num aqua">{bad ? "—" : `${pct(r.growth_pct)}%`}</span><span className="small muted">{bad ? "Fix the number above" : growthNote(f, r)}</span></div>
         <Stat label="Extra a year" value={hasNumbers ? `+${rs(r.extra)}` : "—"} money />
+      </div>
+      <div className="panel">
+        <div className="grid2">
+          <Field label="Your margin (%)" hint="What you keep from every ₹100 of sales, after costs. Leave it empty if you're not sure.">
+            <Num min="0" max="100" step="0.1" value={f.margin} onChange={set("margin")} />
+          </Field>
+          <Stat label="Extra profit a year" value={hasNumbers && f.margin !== "" ? `+${rs(whole(r.extra * n(f.margin) / 100))}` : "—"} money
+            note={hasNumbers && f.margin !== "" ? `${pct(n(f.margin))}% of ${rs(r.extra)} · about ${rs(whole(r.extra * n(f.margin) / 1200))} a month` : "Fill in your numbers and your margin"} />
+        </div>
+        <span className="small muted">Estimated from your own numbers.</span>
+      </div>
+      <div className="panel">
+        <div className="row between">
+          <div className="stack" style={{ gap: 4 }}>
+            <span className="label">Live profit activity</span>
+            <span className="small muted">Your biggest headache, in rupees: what fixing half of it gives you back every month.</span>
+          </div>
+          <Link className="btn sm" to="/profit-activity">Open →</Link>
+        </div>
       </div>
       {bad || (err && unsaved) ? <FormError msg={status} /> : <p className="small muted" aria-live="polite">{status}</p>}
       {!hasNumbers && !bad && <p className="small muted">Fill in the three numbers for last year to see your revenue in rupees.</p>}

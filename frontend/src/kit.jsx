@@ -100,7 +100,7 @@ function Editor({ kind, id, fields, writeRole, onSaved, onDeleted, extraActions 
       <div className="row between">
         <span className="label">{doc.by_agent ? `Written by the ${doc.by_agent}` : readOnly ? "Read only" : "Edit and save"} · updated {ago(doc.updated_at)}</span>
         <div className="row">
-          {extraActions && extraActions(doc)}
+          {extraActions && extraActions(doc, asText(fields, c))}
           <Copy text={asText(fields, c)} label="Copy as text" className="btn sm ghost" />
         </div>
       </div>

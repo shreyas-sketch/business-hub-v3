@@ -231,9 +231,46 @@ function FollowUp({ it, reload }) {
             await api(`/approvals/${f.ready.id}/own`, { method: "POST" });
             toast("Marked as sent"); reload();
           }}>Yes, it's sent</Busy>}
+          <Copy text={f.ready.text} label="Copy message" className="btn sm ghost" />
           <Busy className="btn sm ghost" run={async () => { await api(`/approvals/${f.ready.id}/skip`, { method: "POST" }); toast("Skipped"); reload(); }}>Skip this one</Busy>
         </div>
       )}
+    </div>
+  );
+}
+
+/** An inquiry someone sent to try the form: out of the list and every number, with what was waiting to go to them withdrawn. */
+function MarkTest({ it, reload }) {
+  const { toast, refresh } = useHub();
+  return (
+    <Busy className="btn sm ghost" run={async () => {
+      await api(`/inquiries/${it.id}/test`, { method: "POST", body: { test: true } });
+      toast("Moved to Tests. It no longer counts in your numbers"); reload(); refresh();
+    }}>This was a test</Busy>
+  );
+}
+
+function Tests({ items, reload }) {
+  const { me, toast, refresh } = useHub();
+  return (
+    <div className="stack">
+      <p className="small muted">These don't count in your numbers, and nothing more goes to them. Moving one back doesn't restart its follow-ups.</p>
+      {items.map((t) => (
+        <div key={t.id} className="panel stack inq-item">
+          <div className="row between">
+            <div className="stack" style={{ gap: 2 }}>
+              <b>{t.name || t.email || t.phone}</b>
+              <span className="small muted">{[t.phone, t.email].filter(Boolean).join(" · ")}</span>
+            </div>
+            <div className="row" style={{ gap: 6 }}><Pill>{t.channel_label}</Pill><Pill kind="off">Test</Pill><span className="small muted">{ago(t.created_at)}</span></div>
+          </div>
+          {t.message && <p className="inq-msg">{t.message}</p>}
+          {canAct(me, "manager") && <div className="row"><Busy className="btn sm ghost" run={async () => {
+            await api(`/inquiries/${t.id}/test`, { method: "POST", body: { test: false } });
+            toast("Moved back to your inquiries"); reload(); refresh();
+          }}>Not a test: move it back</Busy></div>}
+        </div>
+      ))}
     </div>
   );
 }
@@ -267,7 +304,9 @@ export default function Inquiries() {
   // v2.4: briefs are written in the background too; look for new ones every 15 seconds (on their own clock, so the quick
   // look while a proposal is being written doesn't also re-read every brief)
   useEffect(() => { const t = setInterval(() => { if (document.visibilityState === "visible") loadBriefs(); }, 15000); return () => clearInterval(t); }, [loadBriefs]);
-  const items = (data?.items || []).filter((i) => tab === "all" || i.status === tab);
+  const tests = data?.tests || [];
+  const showTests = tab === "tests" && tests.length > 0;
+  const items = (data?.items || []).filter((i) => tab === "all" || tab === "tests" || i.status === tab);
   const c = data?.counts || {};
   return (
     <Sheet kicker="Systems · Inquiries" id="SY-12" pillar="Systems"
@@ -277,8 +316,8 @@ export default function Inquiries() {
         {paste ? "Close" : IOS ? "Paste a WhatsApp inquiry" : "New WhatsApp inquiry"}</button>}>
       {paste && <Paste prefill={shared || ""} autoQuote={!!s?.auto_quote} onDone={() => { setPaste(false); if (shared) nav("/inquiries", { replace: true }); reload(); }} />}
       {canAct(me, "manager") && s && s.address !== undefined && <Setup s={s} reload={reloadS} />}
-      <Tabs value={tab} onChange={setTab} tabs={[["all", "All"], ["new", `New${c.new ? ` · ${c.new}` : ""}`], ["proposal_sent", "Proposal sent"], ["in_pipeline", "In pipeline"]]} />
-      {!data ? (err ? <LoadError err={err} /> : <Loading />) : !items.length ? (
+      <Tabs value={tab === "tests" && !tests.length ? "all" : tab} onChange={setTab} tabs={[["all", "All"], ["new", `New${c.new ? ` · ${c.new}` : ""}`], ["proposal_sent", "Proposal sent"], ["in_pipeline", "In pipeline"], ...(tests.length ? [["tests", `Tests · ${tests.length}`]] : [])]} />
+      {!data ? (err ? <LoadError err={err} /> : <Loading />) : showTests ? <Tests items={tests} reload={reload} /> : !items.length ? (
         <Empty>{tab === "all" ? (IOS ? "No inquiries yet. Share your website, or paste a WhatsApp inquiry with the button above." : "No inquiries yet. Share your website, or add a WhatsApp inquiry above.") : "Nothing here."}</Empty>
       ) : (
         <div className="stack">
@@ -311,6 +350,7 @@ export default function Inquiries() {
                 ? <Link to={`/pipeline?deal=${it.id}`}>Open the deal</Link>   /* v2.3: the deal (and its contact in the CRM) */
                 : <><Link to="/leads">Open in Leads</Link>{me.features?.pipeline ? <> · <Link to="/pipeline">Pipeline</Link></> : null}</>}
                 {me.features?.quotations && canAct(me, "manager") ? <> · <Link to={`/quotes?inquiry=${it.id}`}>Make a quotation</Link></> : null}</div>
+              {canAct(me, "manager") && <div className="row"><MarkTest it={it} reload={reload} /></div>}
             </div>
           ))}
         </div>

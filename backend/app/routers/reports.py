@@ -47,7 +47,7 @@ STEPS = [
     ("lead_ideas", "Lead ideas made", "Lead", [("lead_ideas", "owner_id", "created_at", {})]),
     ("quote", "Quotation made", "Sales", [("quotes", "ws", "created_at", {"kind": "quote"})]),
     ("invoice", "Invoice made", "Sales", [("quotes", "ws", "created_at", {"kind": "invoice"})]),
-    ("inquiry", "Inquiry received", "Conversion", [("leads", "owner_id", "created_at", {})]),
+    ("inquiry", "Inquiry received", "Conversion", [("leads", "owner_id", "created_at", {}), ("test_leads", "owner_id", "created_at", {})]),
     ("pipeline", "Pipeline built", "Conversion", [_event("pipeline_built")]),
     ("crm_import", "Contacts imported", "Conversion", [_event("crm_imported")]),
     ("won", "Deal won", "Conversion", [_event("lead_won")]),

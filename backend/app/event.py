@@ -980,6 +980,7 @@ async def live(code: str) -> dict:
         async for s in d.scores.find({"ws": {"$in": ids}}, {"ws": 1}):
             scores[s["ws"]] = scores.get(s["ws"], 0) + 1
     paid = sum(1 for u in users if (u.get("sub") or {}).get("status") == "active")
+    web = {"owner_id": {"$in": ids}, "source": "website"}      # with the ones marked as a test: they did arrive
     demos = {
         "lead": {"Website live": await owners("sites", {"status": "live"}),
                  "Lead ideas ready": await owners("lead_ideas", {})},
@@ -989,7 +990,7 @@ async def live(code: str) -> dict:
         "operations": {"Compliance calendars": await owners("compliance_items", {}),
                        "SOPs written": await owners("sop_maps", {"processes.status": "written"}, "_id")},
         "conversion": {"Sent themselves an inquiry": await owners("leads", {"source": "whatsapp"}),
-                       "Got a website inquiry": await owners("leads", {"source": "website"}),
+                       "Got a website inquiry": len(set(await d.leads.distinct("owner_id", web)) | set(await d.test_leads.distinct("owner_id", web))) if ids else 0,
                        "Quotation from an inquiry": await owners("quotes", {"lead_id": {"$ne": None}}, "ws"),
                        "Found their biggest leak": await owners("leaks", {"result.biggest_leak": {"$ne": None}}, "_id"),
                        "Follow-ups ready": await owners("approvals", {"kind": "followup"}, "ws"),

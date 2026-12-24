@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ago, api, day, localPhone } from "../api.js";
 import { paise as inr } from "../billing.js";
-import { Busy, Field, FormError, Gate, LoadError, Sheet, Stat, canAct, useHub, useLoad } from "../ui.jsx";
+import { Busy, Copy, Field, FormError, Gate, LoadError, Sheet, Stat, canAct, useHub, useLoad } from "../ui.jsx";
 import { Pill } from "../v2.jsx";
 import { AutoFollowups } from "./Agents.jsx";
 
@@ -51,6 +51,7 @@ function Remind({ d, reload }) {
         onClick={() => { setOpened(true); tell(false).catch((e) => { if (!e.handled) toast(e.message, "error"); }); }}>
         {opened ? "Open WhatsApp again" : "Send reminder on WhatsApp"}
       </a>
+      <Copy text={d.reminder.text} label="Copy message" className="btn sm ghost" />
       {opened && <Busy className="btn sm primary" run={async () => { await tell(true); setOpened(false); toast("Reminder marked as sent"); reload(); }}>Yes, it's sent</Busy>}
     </>
   );

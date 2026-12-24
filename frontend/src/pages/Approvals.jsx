@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { ago, api, localPhone } from "../api.js";
-import { Busy, Sheet, useHub, useLoad } from "../ui.jsx";
+import { Busy, Copy, Sheet, useHub, useLoad } from "../ui.jsx";
 import { Loading, Pill, Tabs } from "../v2.jsx";
 import "./program.css";
 
@@ -96,6 +96,7 @@ function Message({ a, connected, onDone }) {
           : okText
             ? <a className={`btn ${asking ? "" : "primary"}`} href={linkFor(a, clean)} target="_blank" rel="noopener" onClick={openedOwn}>{asking ? "Open WhatsApp again" : "Send on WhatsApp"}</a>
             : <button className="btn primary" disabled>Send on WhatsApp</button>}
+        {okText && <Copy text={clean} label="Copy message" className="btn ghost" />}
         {connected && !outreach && (
           <Busy className="btn" disabled={!okText} run={() => guard(async () => {
             await save();
