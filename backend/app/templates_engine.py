@@ -296,7 +296,7 @@ async def overview(owner: dict, role: str, viewer: str | None) -> dict:
             "can_pick": True}
 
 
-PATH_WORDS = [(r"^/api/business$", "the Knowledge Hub basics"), (r"^/api/knowledge", "the Knowledge Hub"), (r"^/api/site", "the website"),
+PATH_WORDS = [(r"^/api/business(/name)?$", "the Knowledge Hub basics"), (r"^/api/knowledge", "the Knowledge Hub"), (r"^/api/site", "the website"),
               (r"^/api/brand-kit", "the brand kit"), (r"^/api/(sop-set|kits)", "the SOPs"), (r"^/api/crm/pipeline", "the pipeline stages"),
               (r"^/api/quotes", "the quotation settings"), (r"^/api/lead-magnet", "the lead magnet"), (r"^/api/social-media", "a social post"),
               (r"^/api/expenses", "the expense categories"), (r"^/api/compliance", "the compliance calendar"), (r"^/api/key-person", "key-person questions"),

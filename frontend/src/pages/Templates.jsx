@@ -3,6 +3,7 @@ import { api, ago } from "../api.js";
 import { Sheet, useHub, useLoad } from "../ui.jsx";
 import { Empty, Loading, Pill } from "../v2.jsx";
 import { FeatureStates, IndustryPicker } from "../templates.jsx";
+import { IndustryCard } from "../components/EventCards.jsx";
 
 /** The coach, their notes and what was changed in this hub: the owner's "Your coach" page, and the bottom of the templates page. */
 function CoachAndChanges({ d }) {
@@ -32,8 +33,8 @@ function CoachAndChanges({ d }) {
 
 /**
  * v2.5: /templates.
- * - The owner and their managers: "Your coach" — their coach, the coach's notes and every change made in their hub. Industry
- *   templates are never shown to them.
+ * - The owner and their managers: "Your coach" — their coach, the coach's notes and every change made in their hub, with a small
+ *   read-only sample for their industry. The templates themselves are never shown to them.
  * - A coach or the OwnerDesk team looking at the hub: pick the client's industry and see every template's state.
  */
 export default function Templates() {
@@ -44,6 +45,7 @@ export default function Templates() {
     return (
       <Sheet kicker="Setup · Your coach" id="T-01" title={<>Your coach and what <em>changed</em>.</>}
         sub="Your coach and the OwnerDesk team help set up your hub. Every change they make is listed here, and you can change anything back.">
+        <IndustryCard />
         <CoachAndChanges d={d} />
         {!me.workspace.is_team && <div className="panel">
           <span className="label">Your sign-up answers</span>

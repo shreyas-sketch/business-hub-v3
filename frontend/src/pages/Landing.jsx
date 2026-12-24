@@ -111,7 +111,7 @@ export default function Landing() {
       )}
       <footer className="public-foot">
         <span>OwnerDesk, with Akshat Dani and Chirag J.</span>
-        <Link to="/login">Log in</Link>
+        <span className="row" style={{ gap: 16 }}><Link to="/data-safety">Is my data safe?</Link><Link to="/login">Log in</Link></span>
       </footer>
     </div>
   );

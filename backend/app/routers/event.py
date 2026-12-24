@@ -285,7 +285,7 @@ async def mine(user: dict = Depends(current_user)):
         await ev.apply(run, user, user.get("email", ""), user.get("name", ""))
         await ev.late_apply(run["_id"])
         run = await db().event_runs.find_one({"_id": run["_id"]})
-    return {"token": run["token"], "applied": run.get("applied") or {}, "saved_at": run["saved_at"].isoformat() if run.get("saved_at") else None,
+    return {"token": run["token"], "event": run.get("cohort"), "applied": run.get("applied") or {}, "saved_at": run["saved_at"].isoformat() if run.get("saved_at") else None,
             **{k: v for k, v in ev.view(run).items() if k in ("steps", "compliance", "check")}}
 
 

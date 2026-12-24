@@ -20,6 +20,31 @@ function SectionValue({ k, v }) {
   return <ul className="wp-list">{v.map((x, i) => <li key={i}>{line(x)}</li>)}</ul>;
 }
 
+/** The business name, where owners look for it: "Build it again" keeps the name, so it can't be changed there. */
+function NamePanel({ dirty, saveFirst, onSaved }) {
+  const { me, toast } = useHub();
+  const [name, setName] = useState(me.business_name || "");
+  const [err, setErr] = useState("");
+  useEffect(() => { setName(me.business_name || ""); }, [me.business_name]);
+  const clean = name.trim().replace(/\s+/g, " ");
+  return (
+    <div className="panel">
+      <Field label="Your business name" hint="Shown at the top of your website, and on your quotations and digital card. Your web address stays the same.">
+        <input className="input" value={name} maxLength={80} onChange={(e) => { setErr(""); setName(e.target.value); }} />
+      </Field>
+      <FormError msg={err} />
+      <div className="row">
+        <Busy className="btn primary sm" disabled={clean.length < 2 || clean === me.business_name} onError={setErr} run={async () => {
+          if (dirty) await saveFirst();      // the new name goes into the saved page: the owner's typing is saved first
+          const r = await api("/business/name", { method: "PUT", body: { name: clean } });
+          await onSaved();
+          toast(r.website_updated ? "Name changed, here and in your website's text" : "Name changed");
+        }}>Change the name</Busy>
+      </div>
+    </div>
+  );
+}
+
 /** Edit the page by describing the change. The AI touches only the sections the request is about; nothing changes until Apply. */
 function PromptEditor({ dirty, saveFirst, onApplied }) {
   const { toast } = useHub();
@@ -441,6 +466,7 @@ export default function Website() {
         <SitePreview slug={site.slug} live={live} frame={frame} onClose={() => setPreview(false)}
           actions={!live && <Busy className="btn primary sm" run={async () => { await api("/site/publish", { method: "POST" }); await reload(); await refresh(); setPreview(false); toast("Your website is live"); }}>Publish</Busy>} />
       )}
+      {me.workspace.role === "owner" && <NamePanel dirty={dirty || slugChanged} saveFirst={save} onSaved={async () => { await reload(); await refresh(); setFrame((f) => f + 1); }} />}
       <DomainPanel />
       <PromptEditor dirty={dirty} saveFirst={save} onApplied={async () => { await reload(); setFrame((f) => f + 1); }} />
       {((live && dirty) || slugChanged) && (
