@@ -44,7 +44,7 @@ _SOME = {"$elemMatch": {"a": {"$nin": [None, ""]}}}
 _ANSWERED = [{"skill": {"$nin": [None, {}]}}, {"answers": _SOME}, {"owner_answers": _SOME}]
 _WHERE = {
     "questionnaire": ("signup_forms", "_id", {}),
-    "audit": ("engine_audits", "ws", {}),
+    "audit": ("engine_audits", "owner_id", {}),
     "website": ("sites", "owner_id", {"status": "live"}),
     "sop": ("kits", "ws", {"kind": "sop"}),
     "bill": ("dues", "ws", {}),

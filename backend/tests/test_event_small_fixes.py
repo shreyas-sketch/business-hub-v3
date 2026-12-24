@@ -8,6 +8,7 @@ from tests.conftest import new_owner
 from tests.test_agents import QUIET, followup_jobs, inquiry, owner_on, pending, quiet
 from tests.test_coach_event_checklist import SUPER, _coach_with
 from tests.test_event_readiness import written
+from tests.v23_helpers import setup_v23
 
 
 async def _with_test_inquiry(client, phone):
@@ -106,3 +107,15 @@ async def test_the_live_profit_activity_for_five_businesses_and_the_coach_sees_e
     d = (await coach.get("/api/coach/board")).json()
     assert {(o["profit"]["headache"], o["profit"]["monthly"]) for o in d["owners"]} == {(FIVE[0][0], 9_000), (FIVE[1][0], 8_800)}
     assert next(s for s in d["steps"] if s["key"] == "profit") == {"key": "profit", "label": "Profit activity", "build": None, "count": 2}
+
+
+async def test_finishing_the_engine_audit_ticks_the_coach_board(client):
+    """Through the page itself: the board looked the audits up under a field they don't have, so nobody was ever ticked."""
+    await setup_v23()
+    c, uid, _site = await owner_on("9834200500", "program")
+    u = await db().users.find_one({"_id": uid})
+    assert not (await eb.steps_for([u]))[uid]["audit"]
+    items = (await c.get("/api/audit")).json()["items"]
+    r = await c.post("/api/audit", json={"answers": {i["key"]: {"status": "missing"} for i in items}})
+    assert r.status_code == 200, r.text
+    assert (await eb.steps_for([u]))[uid]["audit"]
