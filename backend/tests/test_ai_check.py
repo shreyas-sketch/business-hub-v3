@@ -86,3 +86,19 @@ async def test_an_unreadable_answer_is_asked_for_once_more(monkeypatch):
     with pytest.raises(provider.AIError, match="unreadable"):
         await provider.complete("s", "p", lambda: {})
     assert len(asked) == 2          # once more, never a loop
+
+
+async def test_a_call_score_with_parts_missing_is_asked_for_once_more(monkeypatch):
+    from app.ai import chat_tasks
+    turns = [{"role": "customer", "text": "What is the price?"}, {"role": "salesperson", "text": "It is 850 rupees."}]
+    good, short = chat_tasks.score_mock(turns), {"scores": [], "fixes": ["Ask a question first"]}
+    answers = [short, good]
+
+    async def call(*a, **k):
+        return answers.pop(0), provider.Usage()
+    real_engine(monkeypatch, call)
+    got, _ = await chat_tasks.score_conversation({}, turns, "call")
+    assert got == good and not answers
+    answers += [short, short, good]          # still short the second time: handed back for the caller to refuse, never a loop
+    got, _ = await chat_tasks.score_conversation({}, turns, "call")
+    assert got == short and answers == [good]

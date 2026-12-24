@@ -265,13 +265,13 @@ async def test_a_failed_ai_job_gives_back_the_tokens_and_the_call(client, monkey
     c, uid, ravi = await setup("9800410007")
     before = await tokens(uid)
 
-    async def thin(system, prompt, mock, max_tokens=900):
+    async def thin(system, prompt, mock, max_tokens=900, whole=None):
         return {"scores": [], "fixes": []}, None
     monkeypatch.setattr(chat_tasks, "complete", thin)
     r = await c.post("/api/call-coach/score", json={"member_id": ravi["id"], "text": PASTED})
     assert r.status_code == 502 and "not used" in r.json()["detail"]
 
-    async def down(system, prompt, mock, max_tokens=900):
+    async def down(system, prompt, mock, max_tokens=900, whole=None):
         raise AIError("engine down")
     monkeypatch.setattr(chat_tasks, "complete", down)
     assert (await c.post("/api/call-coach/score", json={"member_id": ravi["id"], "text": PASTED})).status_code == 502

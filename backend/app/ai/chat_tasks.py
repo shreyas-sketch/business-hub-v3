@@ -212,7 +212,7 @@ THE {kind.upper()}:
 Score the salesperson from 0 to 10 on: {', '.join(CRITERIA)}. One short note each. Then exactly 3 specific fixes for next time,
 and the one thing they did best.{_checklist(p)}
 JSON only: {{"scores": [{{"criterion": "...", "score": 0, "note": "..."}}], "fixes": ["...", "...", "..."], "best": "..."}}""",
-                          lambda: score_mock(transcript), 900)
+                          lambda: score_mock(transcript), 900, whole=score_shape)
 
 
 def call_lines(text: str) -> list[dict]:
