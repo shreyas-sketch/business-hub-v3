@@ -150,8 +150,10 @@ def _retry_after(r: httpx.Response) -> float | None:
         return None
 
 
-async def complete(system: str, prompt: str, mock, max_tokens: int = 1200, images: list[tuple[str, bytes]] | None = None) -> tuple[dict, Usage]:
-    """`images`: optional [(media type, bytes)] the engine reads with the prompt (e.g. a photo of an invoice)."""
+async def complete(system: str, prompt: str, mock, max_tokens: int = 1200, images: list[tuple[str, bytes]] | None = None,
+                   whole=None) -> tuple[dict, Usage]:
+    """`images`: optional [(media type, bytes)] the engine reads with the prompt (e.g. a photo of an invoice).
+    `whole`: optional, raises when an answer has parts missing: it's asked for once more (the caller still checks what it gets)."""
     if settings.ai_provider == "mock":
         return mock(), Usage()
     pool = engines()
@@ -166,14 +168,20 @@ async def complete(system: str, prompt: str, mock, max_tokens: int = 1200, image
             async with eng.gate():
                 token = _current.set(eng)
                 try:
-                    return await _call_once(eng.provider, system, prompt, mock, max_tokens, **({"images": images} if images else {}))
+                    got = await _call_once(eng.provider, system, prompt, mock, max_tokens, **({"images": images} if images else {}))
                 finally:
                     _current.reset(token)
-        except Unreadable:      # asked once more, straight away; a second one is reported
+            if whole and not asked_again:
+                try:
+                    whole(got[0])
+                except Exception as e:  # noqa: BLE001  any complaint means the answer can't be used
+                    raise Unreadable("The AI returned an incomplete answer") from e
+            return got
+        except Unreadable as e:      # asked once more, straight away; a second one is reported
             if asked_again:
                 raise
             asked_again = True
-            log.warning("AI answer was unreadable, asking again (%s:%s)", eng.provider, eng.model)
+            log.warning("%s, asking again (%s:%s)", e, eng.provider, eng.model)
             attempts -= 1       # not the engine being busy or down: its own tries aren't used up
             continue
         except Busy as e:
