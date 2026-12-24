@@ -95,6 +95,7 @@ const KeyPerson = lazy(() => import("./pages/KeyPerson.jsx"));
 const KeyPersonForm = lazy(() => import("./pages/KeyPersonForm.jsx"));
 const Tenders = lazy(() => import("./pages/Tenders.jsx"));
 const Engine = lazy(() => import("./pages/Engine.jsx"));
+const DataSafety = lazy(() => import("./pages/DataSafety.jsx"));
 const AdminOnboarding = lazy(() => import("./pages/AdminOnboarding.jsx"));
 // v2.4: the growth features
 const Prospects = lazy(() => import("./pages/Prospects.jsx"));
@@ -371,6 +372,8 @@ export default function App() {
     page = <Suspense fallback={<div className="main muted">Loading…</div>}><ResetPassword /></Suspense>;
   } else if (path === "/event" || path.startsWith("/event/")) {   // the live event link: no login until they save their pack
     page = <Suspense fallback={<div className="main muted">Loading…</div>}><Event /></Suspense>;
+  } else if (path === "/data-safety") {   // "Is my data safe?": anyone can read it, logged in or not
+    page = <Suspense fallback={<div className="main muted">Loading…</div>}><DataSafety /></Suspense>;
   } else if (path.startsWith("/k/")) {   // v2.3: the key-person questionnaire an employee fills in on their phone (no login)
     page = <Suspense fallback={<div className="main muted">Loading…</div>}><KeyPersonForm /></Suspense>;
   } else if (!me) {

@@ -47,6 +47,7 @@ export function Sheet({ kicker, title, sub, actions, children }) {
       {children}
       <footer className="sheet-foot">
         <span>{me?.program?.speakers || "Akshat Dani · Chirag J."}</span>
+        <Link to="/data-safety">Is my data safe?</Link>
         <span>{me?.program?.name || "OwnerDesk"}</span>
       </footer>
     </div>

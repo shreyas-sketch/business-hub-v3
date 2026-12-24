@@ -1,0 +1,18 @@
+/* The Dashboard's event steps and "For your industry" cards */
+.ec { margin-bottom: 16px; }
+.ec-next { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.ec-next > div { display: grid; gap: 4px; min-width: 0; }
+.ec-next h2, .ec-next p { margin: 0; }
+.ec summary { cursor: pointer; color: var(--gold); }
+.ec-steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; }
+.ec-steps li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--hairline); font-size: 14px; }
+.ec-steps li.done > span:first-child { color: var(--ivory-70); }
+.ec-tick { display: inline-block; width: 22px; color: var(--gold); font-weight: 700; }
+.ec-pick { width: auto; max-width: 260px; }
+.ec-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px 24px; font-size: 14px; }
+.ec-parts a { color: var(--gold); font-weight: 700; }
+.ec-parts ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; color: var(--ivory-70); }
+@media (max-width: 640px) {
+  .ec-next { flex-direction: column; align-items: stretch; }
+  .ec-pick { width: 100%; max-width: none; }
+}

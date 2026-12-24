@@ -16,7 +16,7 @@ from .routers import (admin, admin_config, agents, auth, bankreader, billing, br
                       expenses, gstsetaside, moneyinsights, office, onboard, program, public, recordings, rhythm, social, sopset, team, tools, workforce)
 from .routers import audit, brochures, crm, employz as employz_router, expenseai, inputs, keyperson, multiplier, onboarding as onboarding_admin, reports, socialmedia, tenders
 from .routers import aiteam, callcoach, dealfill, leadbrief, profitnote, prospects
-from .routers import access_codes, coach as coach_router, templates as templates_router, signup_form as signup_form_router
+from .routers import access_codes, catchup, coach as coach_router, templates as templates_router, signup_form as signup_form_router
 from . import backoffice, blueprint, templates_engine, wa_delivery
 from . import growth_core
 from .sites import rewrite_to_site, slug_from_host
@@ -29,7 +29,7 @@ V23_ROUTERS = (audit, crm, keyperson, brochures, socialmedia, multiplier, expens
 # v2.4: the growth features (same shape as V23_ROUTERS)
 V24_ROUTERS = (prospects, leadbrief, dealfill, callcoach, aiteam, profitnote)
 # v2.5: industry templates, coaches and super admin (included before the others: /api/quotes/saved-items must win over /api/quotes/{id})
-V25_ROUTERS = (templates_router, coach_router, signup_form_router, access_codes)
+V25_ROUTERS = (templates_router, coach_router, signup_form_router, access_codes, catchup)
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"

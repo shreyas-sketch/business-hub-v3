@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
 import { FormError, Logo, useHub } from "../ui.jsx";
 import "./free.css";
@@ -48,7 +48,7 @@ function AccountStep({ form, onDone }) {
     } catch (e2) { setErr(e2.message); setBusy(false); }
   };
   return (
-    <Frame foot="Your WhatsApp number is only used for your login code and your own hub's messages.">
+    <Frame foot={<>Your WhatsApp number is only used for your login code and your own hub's messages. <a href="/data-safety" target="_blank" rel="noopener">Is my data safe?</a></>}>
       <section className="panel d1-sheet">
         <span className="kicker">{form.name || "OwnerDesk"} · create your account</span>
         <h1>Start with your <em>account</em>.</h1>
@@ -90,13 +90,37 @@ function Form() {
   const code = params.get("e") || "";
   const [form, setForm] = useState(null);
   const [answered, setAnswered] = useState(false);
+  const [mine, setMine] = useState(undefined);      // the pack already in this account: undefined while we look, null when there is none
+  const [again, setAgain] = useState(false);
+  const id = me?.user?.id;
+  useEffect(() => { if (id) api("/event/mine").then(setMine).catch(() => setMine(null)); }, [id]);
   useEffect(() => { api(`/event/form?e=${encodeURIComponent(code)}`).then(setForm).catch(() => setForm({ valid: false })); }, [code]);
   if (!form) return <Frame><section className="panel d1-sheet"><p className="muted">Loading…</p></section></Frame>;
   if (!form.valid || !form.open) return <Closed form={form} />;
   if (!me) return <AccountStep form={form} onDone={refresh} />;
   const asks = me.user?.role === "owner" && !me.workspace?.is_team && !me.viewing && !me.signup_form?.done;
   if (asks && !answered) return <div className="ev-signup"><SignupForm onDone={() => setAnswered(true)} doneButton="Build my pack" /></div>;
+  if (mine === undefined) return <Frame><section className="panel d1-sheet"><p className="muted">Loading…</p></section></Frame>;
+  if (mine?.event === form.event && !again) return <WelcomeBack form={form} mine={mine} onAgain={() => setAgain(true)} />;
   return <PackForm form={form} />;
+}
+
+/** The event link opened again after the pack was made (the tab was closed, or they're back from lunch): straight to the hub. */
+function WelcomeBack({ form, mine, onAgain }) {
+  return (
+    <Frame>
+      <section className="panel d1-sheet">
+        <span className="kicker">{form.name || "OwnerDesk"} · welcome back</span>
+        <h1>Your hub is <em>ready</em>.</h1>
+        <p className="sub">You've already made your pack, and it's saved in your hub. Your dashboard shows the next step.</p>
+        <a className="btn primary" href="/">Open my hub</a>
+        <div className="row">
+          <Link className="btn sm ghost" to={`/event/r/${mine.token}`}>See my pack</Link>
+          <button className="btn sm ghost" type="button" onClick={onAgain}>Make another pack</button>
+        </div>
+      </section>
+    </Frame>
+  );
 }
 
 function Closed({ form }) {

@@ -4,7 +4,7 @@ from urllib.parse import quote
 
 from bson import Binary
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from pymongo.errors import DuplicateKeyError
 from starlette.datastructures import UploadFile
 
@@ -202,6 +202,60 @@ def site_view(site: dict | None, user: dict) -> dict | None:
     from ..rivals import public as rivals_public
     out["competitors"] = rivals_public(site.get("competitors"))     # the addresses and whether each was read, not their text
     return out
+
+
+class NameIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+
+
+NAME_SECTIONS = ("headline", "subheadline", "about", "why", "steps", "faq")    # never the offers: "Sweets" may be a product too
+
+
+def rename_in(value, old: str, new: str):
+    """The old business name, as a whole word and typed the same way, becomes the new one."""
+    if isinstance(value, str):
+        return re.sub(rf"(?<!\w){re.escape(old)}(?!\w)", lambda _m: new, value)
+    if isinstance(value, list):
+        return [rename_in(v, old, new) for v in value]
+    if isinstance(value, dict):
+        return {k: rename_in(v, old, new) for k, v in value.items()}
+    return value
+
+
+@router.put("/business/name")
+async def rename_business(body: NameIn, ctx: Ctx = Depends(owner_ctx)):
+    """The business name alone, from the Website page. The website's words that carry the old name get the new one too (no AI
+    token); everything else built from the Knowledge Hub is flagged as after any other save. The web address stays: links and
+    printed QR codes keep working."""
+    name = " ".join(body.name.split())
+    if len(name) < 2 or not any(ch.isalnum() for ch in name):
+        raise HTTPException(400, "Type your business name")
+    b = await db().businesses.find_one({"owner_id": ctx.ws})
+    if not b or not b.get("name"):
+        raise HTTPException(400, "Fill in your business details first")
+    old = b["name"]
+    if name == old:
+        return {"name": name, "website_updated": False}
+    await db().businesses.update_one({"_id": b["_id"]}, {"$set": {"name": name, "updated_at": now()}})
+    updated = False
+    site = await db().sites.find_one({"owner_id": ctx.ws})
+    if site and site.get("content"):
+        content = {k: rename_in(v, old, name) if k in NAME_SECTIONS else v for k, v in site["content"].items()}
+        try:      # a new name can be longer: words that no longer fit the page stay as they are
+            SiteContent.model_validate(content)
+        except ValidationError:
+            content = site["content"]
+        if content != site["content"]:
+            # only if nobody saved the page in between; a change waiting to be applied was written with the old name
+            patch = {"content": content, "updated_at": now()}
+            made = site.get("generated_content")
+            if made:      # renamed the same way, so a page the owner never edited still counts as never edited
+                patch["generated_content"] = {k: rename_in(v, old, name) if k in NAME_SECTIONS else v for k, v in made.items()}
+            r = await db().sites.update_one({"_id": site["_id"], "content": site["content"]}, {"$set": patch, "$unset": {"prompt_preview": ""}})
+            updated = bool(r.modified_count)
+    knowledge.after_save(ctx.owner, knowledge.changed_sections(b, {"name": name}))
+    await track("business_renamed", ctx.ws)
+    return {"name": name, "website_updated": updated}
 
 
 @router.get("/site")

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ago, api, rs } from "../api.js";
 import { beyondMembership, Busy, FormError, LoadError, LockIcon, Sheet, Switch, useHub, useLoad } from "../ui.jsx";
 import { Loading, Pill } from "../v2.jsx";
+import { CatchUp, IndustryCard } from "../components/EventCards.jsx";
 import "./dashboard.css";
 
 /* The Smart Dashboard (v2.1, 3.2): one tile per widget from GET /api/dashboard. Every number is counted on the server
@@ -407,6 +408,7 @@ export default function Dashboard() {
   const [data, setData] = useState(null);
   const [at, setAt] = useState(null);
   const [editing, setEditing] = useState(false);
+  const [atEvent, setAtEvent] = useState(false);     // the event steps are showing
   useEffect(() => { if (loaded) { setData(loaded); setAt(new Date().toISOString()); } }, [loaded]);
 
   // Live while the tab is open: the server caches for a minute, so this never costs more than one count a minute.
@@ -423,11 +425,13 @@ export default function Dashboard() {
   if (!data) return <Sheet {...head}>{err ? <LoadError err={err} /> : <Loading />}</Sheet>;
   return (
     <Sheet {...head} actions={!editing && <button className="btn sm ghost" onClick={() => setEditing(true)}>Edit dashboard</button>}>
+      {!editing && <CatchUp onShown={setAtEvent} />}
       {!editing && <TodayStrip at={at} />}
       {editing && <Editor data={data} onCancel={() => setEditing(false)} onSaved={(d) => { setData(d); setAt(new Date().toISOString()); setEditing(false); }} />}
       <div className="db-grid">
         {data.tiles.map((t) => <Tile key={t.key} t={t} />)}
       </div>
+      {!editing && atEvent && <div style={{ marginTop: 16 }}><IndustryCard /></div>}
       <p className="small muted">Updated {ago(at)} · refreshes every minute while this page is open.{data.hidden.length > 0 && ` ${data.hidden.length} hidden — Edit dashboard to show ${data.hidden.length === 1 ? "it" : "them"}.`}</p>
     </Sheet>
   );
