@@ -144,6 +144,8 @@ class Settings:
     # demo accounts first) and for browser checks of the pre-v2.3 menu.
     v23_auto_apply: bool = os.getenv("V23_AUTO_APPLY", "true").lower() in ("1", "true", "yes")
     followup_days: tuple = tuple(int(d) for d in os.getenv("FOLLOWUP_DAYS", "1,3,7").split(",") if d.strip().isdigit())
+    # all of an inquiry's follow-ups written as soon as it arrives (1 AI token for the set), instead of one on each day
+    followups_at_once: bool = os.getenv("FOLLOWUPS_AT_ONCE", "true").lower() in ("1", "true", "yes")
     review_delay_days: int = _int("REVIEW_REQUEST_DELAY_DAYS", 2)
     reminder_gap_days: int = _int("PAYMENT_REMINDER_GAP_DAYS", 3)
 

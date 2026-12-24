@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, ago, localPhone } from "../api.js";
 import { Busy, Field, FormError, Sheet, useHub, useLoad } from "../ui.jsx";
 import { Empty, Loading, Pill } from "../v2.jsx";
+import { EventBoard } from "./EventBoard.jsx";
 import { FeatureStates, IndustryPicker } from "../templates.jsx";
 
 const openHub = async (id, to = "/home") => { await api(`/view/${id}`, { method: "POST" }); window.location.href = to; };
@@ -34,6 +35,7 @@ export function CoachClients() {
     <Sheet kicker={admin ? "OwnerDesk team · Owners' hubs" : "Coach · My clients"} id="C-01"
       title={admin ? <>Every owner's <em>hub</em>.</> : list.length ? <>{list.length} {list.length === 1 ? "client" : "clients"} in your <em>care</em>.</> : <>Your <em>clients</em>.</>}
       sub="Open a client to see their progress, set their industry, load their industry templates and leave notes. Search to find any other business owner and add them to your list. “Open their hub” shows their OwnerDesk exactly as they see it. Only you and the OwnerDesk team see templates; owners never do.">
+      <EventBoard cohort={cohort} admin={admin} />
       <form className="tp-search" onSubmit={(e) => { e.preventDefault(); setSearch(q.trim()); }}>
         <input className="input" value={q} maxLength={60} placeholder="Search by business, name or phone" onChange={(e) => setQ(e.target.value)} aria-label="Search clients" />
         <button className="btn" type="submit">Search</button>

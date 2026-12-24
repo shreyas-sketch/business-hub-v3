@@ -29,6 +29,26 @@ const Est = () => <Pill>estimated</Pill>;
 const KV = ({ rows }) => (
   <dl className="db-kv">{rows.filter(Boolean).map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl>
 );
+/** The morning line on WhatsApp: off until the owner switches it on, here. */
+function MorningMessage() {
+  const { me, toast } = useHub();
+  const [on, setOn] = useState(null);
+  const mine = me.features?.digest_agent && me.workspace?.role === "owner" && !me.viewing;
+  useEffect(() => {
+    if (mine) api("/agents").then((r) => setOn(!!r.agents.find((a) => a.key === "digest")?.on)).catch(() => setOn(null));
+  }, [mine]);
+  if (!mine || on === null) return null;
+  return (
+    <div className="panel">
+      <Switch checked={on} label="Morning message on WhatsApp" onChange={async (v) => {
+        try { await api("/agents/digest", { method: "PATCH", body: { on: v } }); setOn(v); toast(v ? "Morning message is on. The next one comes at 8:30am" : "Morning message is off"); }
+        catch (e) { if (!e.handled) toast(e.message, "error"); }
+      }} />
+      <span className="small muted">One line at 8:30 every morning: new inquiries, replies waiting, money overdue and what's due.</span>
+    </div>
+  );
+}
+
 const STATUS_KIND = { on_track: "on", slightly_behind: "warn", well_behind: "warn" };
 
 /* ───────── one renderer per tile ───────── */
@@ -426,6 +446,7 @@ export default function Dashboard() {
   return (
     <Sheet {...head} actions={!editing && <button className="btn sm ghost" onClick={() => setEditing(true)}>Edit dashboard</button>}>
       {!editing && <CatchUp onShown={setAtEvent} />}
+      {!editing && <MorningMessage />}
       {!editing && <TodayStrip at={at} />}
       {editing && <Editor data={data} onCancel={() => setEditing(false)} onSaved={(d) => { setData(d); setAt(new Date().toISOString()); setEditing(false); }} />}
       <div className="db-grid">

@@ -40,7 +40,7 @@ function Setup({ s, reload }) {
             <>
               <Switch checked={s.followups.on} label={`Follow up on every inquiry — day ${s.followups.days.join(", ").replace(/, (\d+)$/, " and $1")}`}
                 onChange={async (v) => { await api("/agents/followup", { method: "PATCH", body: { on: v } }); toast(v ? "Follow-ups on" : "Follow-ups off"); reload(); }} />
-              <span className="hint">On each of those days a short follow-up is written for you (1 AI token) and waits here for you to tap Send on WhatsApp. It stops as soon as you mark the inquiry won or lost.{s.followups.opt_in && !s.followups.on ? " It's off until you switch it on." : ""}</span>
+              <span className="hint">All of them are written when the inquiry comes in (1 AI token). Each waits here for you to tap Send on WhatsApp. It stops as soon as you mark the inquiry won or lost.{s.followups.opt_in && !s.followups.on ? " It's off until you switch it on." : ""}</span>
             </>
           )}
         </div>
@@ -199,7 +199,7 @@ function FollowUp({ it, reload }) {
   const { me, toast } = useHub();
   const [open, setOpen] = useState(false);
   const f = it.followups;
-  if (!f || (!f.ready && !f.next_at && !f.sent)) return null;
+  if (!f || (!f.ready && !f.next_at && !f.sent && !f.later?.length)) return null;
   const manager = canAct(me, "manager") && me.features?.approvals;
   return (
     <div className="stack inq-prop">
@@ -211,6 +211,14 @@ function FollowUp({ it, reload }) {
         {f.ready && <button className="btn sm ghost" onClick={() => setOpen(!open)}>{open ? "Hide" : "Read it"}</button>}
       </div>
       {f.ready && open && <div className="prompt">{f.ready.text}</div>}
+      {f.later?.length > 0 && (
+        <details>
+          <summary className="small">Already written for later: day {f.later.map((x) => x.day).join(" and day ")}</summary>
+          <div className="stack" style={{ marginTop: 8 }}>
+            {f.later.map((x) => <div key={x.n}><span className="small muted">Day {x.day}: comes to your Send list that day</span><div className="prompt">{x.text}</div></div>)}
+          </div>
+        </details>
+      )}
       {f.ready && manager && it.phone && (
         <div className="row">
           <Busy className={`btn sm ${f.ready.opened ? "" : "primary"}`} run={async () => {

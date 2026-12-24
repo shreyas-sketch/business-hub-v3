@@ -221,12 +221,15 @@ async def checklist(u: dict) -> dict:
     p = await progress(u, day)
     done = {a["key"]: a["done"] for a in p["activities"]}
     made = await built(u)
+    # all six: the same rule as the event's live board and its SIX list (event_board.py)
+    from . import event_board
+    built_six = event_board.builds_of((await event_board.steps_for([u]))[u["_id"]])
     items = []
     for n, label, keys in CHECKLIST:
         items.append({"n": n, "label": label, "done": all(done.get(k) for k in keys),
                       "built": " · ".join(made[k] for k in keys if made.get(k))})
-    return {"items": items, "done": sum(1 for i in items if i["done"]), "total": len(items), "finished": p["finished"],
-            "engines": p["engines"], "cohort": code, "day": day.isoformat() if day else None}
+    return {"items": items, "done": sum(1 for i in items if i["done"]), "total": len(items), "finished": all(built_six.values()),
+            "engines": built_six, "cohort": code, "day": day.isoformat() if day else None}
 
 
 async def mark_dashboard_seen(owner_id: str) -> None:

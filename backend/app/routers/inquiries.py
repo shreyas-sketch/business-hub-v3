@@ -269,11 +269,19 @@ async def list_inquiries(channel: str = "", status: str = "", ctx: Ctx = Depends
                       # a proposal that failed never clears the flag: after a few minutes the card offers "Write one" again
                       "proposal_writing": bool(x.get("proposal_writing")) and not p and now() - x["created_at"] < WRITING_FOR,
                       "replies": [{"at": r["at"].isoformat(), "from": r.get("from", ""), "text": r.get("text", "")} for r in (x.get("replies") or [])[-3:]],
-                      "verified": x.get("sender_verified"), "attachments": x.get("attachments") or [], "followups": follow.get(x["_id"]),
+                      "verified": x.get("sender_verified"), "attachments": x.get("attachments") or [], "followups": _with_plan(x, follow.get(x["_id"]), running),
                       "quote": auto_quote.status_view(x, numbers) if ctx.has("quotations") or x.get("auto_quote") else None,
                       "template_reply": {"at": x["template_reply"]["at"].isoformat(), "text": x["template_reply"].get("text", "")} if x.get("template_reply") else None})
     counts = {k: sum(1 for i in items if i["status"] == k) for k in ("new", "proposal_sent", "in_pipeline")}
     return {"items": items[:200], "counts": counts, "channels": CHANNELS}
+
+
+def _with_plan(lead: dict, f: dict | None, running: bool) -> dict | None:
+    """The follow-ups written when the inquiry came in that aren't due yet, to read ahead of their day."""
+    if not running or not lead.get("followup_plan") or lead.get("status") in ("won", "lost"):
+        return f
+    f = f or {"ready": None, "sent": 0, "next_at": None, "next_n": None, "made": []}
+    return {**f, "later": [x for x in lead["followup_plan"] if x["n"] not in f["made"]]}
 
 
 async def _followups(ws: str, lead_ids: list[str], running: bool) -> dict:
@@ -285,7 +293,8 @@ async def _followups(ws: str, lead_ids: list[str], running: bool) -> dict:
         return out
     async for a in db().approvals.find({"ws": ws, "agent": "followup", "kind": "followup", "lead_id": {"$in": lead_ids}},
                                        {"lead_id": 1, "status": 1, "text": 1, "n": 1, "created_at": 1, "opened_at": 1}).limit(3000):
-        f = out.setdefault(a["lead_id"], {"ready": None, "sent": 0, "next_at": None, "next_n": None})
+        f = out.setdefault(a["lead_id"], {"ready": None, "sent": 0, "next_at": None, "next_n": None, "made": []})
+        f["made"].append(a.get("n"))
         if a["status"] == "pending":
             f["ready"] = {"id": a["_id"], "n": a.get("n"), "of": len(settings.followup_days), "text": a.get("text", ""), "at": a["created_at"].isoformat(),
                           "opened": bool(a.get("opened_at"))}
@@ -295,8 +304,11 @@ async def _followups(ws: str, lead_ids: list[str], running: bool) -> dict:
         return out
     async for j in db().agent_jobs.find({"ws": ws, "agent": "followup", "status": "scheduled", "payload.lead_id": {"$in": lead_ids}},
                                         {"payload": 1, "run_at": 1}).sort("run_at", 1).limit(3000):
-        f = out.setdefault(j["payload"]["lead_id"], {"ready": None, "sent": 0, "next_at": None, "next_n": None})
+        f = out.setdefault(j["payload"]["lead_id"], {"ready": None, "sent": 0, "next_at": None, "next_n": None, "made": []})
         if not f["next_at"]:
+            n = (j.get("payload") or {}).get("n")
+            if n in f["made"]:      # already written and in the Send list
+                continue
             f["next_at"], f["next_n"] = j["run_at"].isoformat(), (j.get("payload") or {}).get("n")
     return out
 

@@ -64,9 +64,13 @@ async def is_on(ws: str, key: str) -> bool:
 # The WhatsApp number's two agents too: moved below Growth Mentorship, nothing replies to a customer on the owner's
 # number until the owner switches it on.
 OPT_IN = {"followup": "follow_up_agent", "instant_reply": "whatsapp_ai", "wa_sales": "whatsapp_ai"}
+# Messages to the owner that nobody gets until they ask for them, on every plan (the morning WhatsApp line).
+ALWAYS_OPT_IN = {"digest"}
 
 
 def needs_opt_in(owner: dict, key: str) -> bool:
+    if key in ALWAYS_OPT_IN:
+        return True
     f = OPT_IN.get(key)
     return bool(f) and plans.rank(plans.effective_plan(owner)) < plans.rank(plans.DEFAULT_FEATURES[f]["tier"])
 

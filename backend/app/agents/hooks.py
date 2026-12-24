@@ -31,6 +31,9 @@ async def on_new_lead(owner: dict, business: dict, site: dict | None, lead: dict
         if outbound_ok and plans.has(owner, "follow_up_agent") and await jobs.is_on_for(owner, "followup") and await _worth_following_up(site, lead):
             await schedule_followups(owner["_id"], lead)
             patch["followups"] = True
+            # an owner who lets this automation send on its own keeps the day-by-day timing, so nothing goes out early
+            if settings.followups_at_once and lead.get("phone") and not jobs.may_act(owner, await jobs.get_settings(owner["_id"], "followup")):
+                write_followups_later(owner, lead)
     except Exception:
         log.exception("could not schedule follow-ups for lead %s", lead.get("_id"))
     # Growth Mentorship, Lead Response (v2.2): when the owner switched it on, the first reply carries a booking line and replaces
@@ -96,6 +99,22 @@ async def on_new_lead(owner: dict, business: dict, site: dict | None, lead: dict
     if plans.has(owner, "crm_sync"):
         await sync_later(owner, {**lead, **patch})
     return patch
+
+
+_tasks: set = set()
+
+
+def write_followups_later(owner: dict, lead: dict) -> None:
+    """In the background, so the customer's form never waits for the AI."""
+    async def go():
+        from .runners import write_followups
+        try:
+            await write_followups(owner, lead)
+        except Exception as e:      # no tokens left, AI down: each follow-up is written on its day instead
+            log.warning("follow-ups for lead %s will be written on their day: %s", lead["_id"], e)
+    task = asyncio.create_task(go())
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
 
 
 async def _worth_following_up(site: dict | None, lead: dict) -> bool:

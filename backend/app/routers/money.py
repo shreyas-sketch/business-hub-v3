@@ -4,6 +4,7 @@ dues {_id, ws, customer, phone, amount (paise), due_date "YYYY-MM-DD", note, inv
       reminders_sent, last_reminded_at, created_by, created_at, updated_at}
 """
 from datetime import date
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
@@ -14,6 +15,7 @@ from ..db import IST, db, now, public
 from .. import mailer
 from ..dashboard_cache import bust
 from ..services import new_id, track
+from ..text import greeting_name
 from .hub import wa_digits
 
 router = APIRouter(prefix="/api")
@@ -104,8 +106,26 @@ def _today() -> str:
     return now().astimezone(IST).strftime("%Y-%m-%d")
 
 
-def _view(d: dict, today: str) -> dict:
+def _reminder(d: dict, today: str, b: dict) -> dict | None:
+    """The reminder for an unpaid amount, ready as soon as it's added: its text and the link that opens the owner's own WhatsApp
+    with it typed. Nothing is sent from here."""
+    if d.get("status") != "due" or not d.get("phone"):
+        return None
+    from ..agents.runners import inr, pretty_date, reminder_text
+    text = reminder_text(greeting_name(d.get("customer", "")) or "there", b.get("name") or "us", inr(d.get("amount", 0)),
+                         pretty_date(d.get("due_date", "")), (b.get("payment_note") or "").strip(), d.get("invoice_no", ""),
+                         ahead=d.get("due_date", "") >= today)
+    at = d.get("reminder_opened_at")
+    return {"text": text, "link": f"https://wa.me/{wa_digits(d['phone'])}?text={quote(text)}", "opened": bool(at)}
+
+
+async def _brand(ws: str) -> dict:
+    return await db().businesses.find_one({"owner_id": ws}, {"name": 1, "payment_note": 1}) or {}
+
+
+def _view(d: dict, today: str, b: dict | None = None) -> dict:
     out = public(d)
+    out["reminder"] = _reminder(d, today, b or {})
     out["overdue"] = d.get("status") == "due" and d.get("due_date", "") < today
     if out["overdue"]:
         out["days_overdue"] = (date.fromisoformat(today) - date.fromisoformat(d["due_date"])).days
@@ -120,8 +140,9 @@ async def list_money(ctx: Ctx = Depends(money_ctx)):
     from .. import followups
     st = await followups.get_state(ctx.ws)
     excluded = set(st.get("exclude") or [])
+    b = await _brand(ctx.ws)
     async for d in db().dues.find({"ws": ctx.ws}).sort("due_date", 1).limit(1000):
-        v = _view(d, today)
+        v = _view(d, today, b)
         v["auto_excluded"] = followups.customer_key(d) in excluded or bool(d.get("no_auto"))
         items.append(v)
         amount = int(d.get("amount") or 0)
@@ -145,7 +166,34 @@ async def add_due(body: DueIn, ctx: Ctx = Depends(money_ctx)):
     await db().dues.insert_one(doc)
     bust(ctx.ws)
     await track("due_added", ctx.ws)
-    return _view(doc, _today())
+    return _view(doc, _today(), await _brand(ctx.ws))
+
+
+class ReminderIn(BaseModel):
+    sent: bool = False      # False: they opened WhatsApp with it. True: they say it went.
+
+
+@router.post("/money/{due_id}/reminder")
+async def reminder(due_id: str, body: ReminderIn, ctx: Ctx = Depends(money_ctx)):
+    """The owner opened the reminder in their own WhatsApp, or says it was sent (it then counts as a reminder, so the 10am
+    automation waits its usual days before the next)."""
+    d = await db().dues.find_one({"_id": due_id, "ws": ctx.ws})
+    if not d:
+        raise HTTPException(404, "Not found")
+    if d.get("status") != "due":
+        raise HTTPException(409, "This amount is already marked paid.")
+    if not d.get("phone"):
+        raise HTTPException(400, "Add the customer's WhatsApp number first.")
+    at = now()
+    if not body.sent:
+        await db().dues.update_one({"_id": due_id}, {"$set": {"reminder_opened_at": at, "reminder_first_opened_at": d.get("reminder_first_opened_at") or at}})
+    else:       # only after opening it, and once for each opening (a double tap counts once)
+        r = await db().dues.update_one({"_id": due_id, "status": "due", "reminder_opened_at": {"$ne": None}},
+                                       {"$set": {"reminder_opened_at": None, "last_reminded_at": at}, "$inc": {"reminders_sent": 1}})
+        if r.modified_count:
+            await expire({"ws": ctx.ws, "kind": "reminder", "due_id": due_id}, "You sent a reminder yourself")
+            await track("reminder_sent", ctx.ws)
+    return _view(await db().dues.find_one({"_id": due_id}), _today(), await _brand(ctx.ws))
 
 
 @router.patch("/money/{due_id}")
@@ -175,7 +223,7 @@ async def update_due(due_id: str, body: DuePatch, ctx: Ctx = Depends(money_ctx))
             await razorpay_invoices.paid_elsewhere(ctx.ws, d["invoice_id"])
     elif patch.get("status") == "due" and d.get("invoice_id"):
         await db().quotes.update_one({"_id": d["invoice_id"], "ws": ctx.ws}, {"$set": {"status": "due", "paid_at": None}})
-    return _view(await db().dues.find_one({"_id": due_id}), _today())
+    return _view(await db().dues.find_one({"_id": due_id}), _today(), await _brand(ctx.ws))
 
 
 @router.delete("/money/{due_id}")

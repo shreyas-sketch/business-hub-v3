@@ -30,13 +30,29 @@ function AddForm({ onAdded }) {
       </div>
       <div>
         <Busy className="btn primary" disabled={!ready} run={async () => {
-          await api("/money", { method: "POST", body: { ...f, amount: Number(f.amount) } });
+          const made = await api("/money", { method: "POST", body: { ...f, amount: Number(f.amount) } });
           setF(blank());
           toast("Added");
-          onAdded();
+          onAdded(made);
         }}>Add</Busy>
       </div>
     </div>
+  );
+}
+
+/** The reminder for one unpaid amount: opens the owner's own WhatsApp with it typed; they press send there, then say it went. */
+function Remind({ d, reload }) {
+  const { toast } = useHub();
+  const [opened, setOpened] = useState(d.reminder.opened);
+  const tell = (sent) => api(`/money/${d.id}/reminder`, { method: "POST", body: { sent } });
+  return (
+    <>
+      <a className={`btn sm ${opened ? "" : "primary"}`} href={d.reminder.link} target="_blank" rel="noopener noreferrer"
+        onClick={() => { setOpened(true); tell(false).catch((e) => { if (!e.handled) toast(e.message, "error"); }); }}>
+        {opened ? "Open WhatsApp again" : "Send reminder on WhatsApp"}
+      </a>
+      {opened && <Busy className="btn sm primary" run={async () => { await tell(true); setOpened(false); toast("Reminder marked as sent"); reload(); }}>Yes, it's sent</Busy>}
+    </>
   );
 }
 
@@ -112,6 +128,7 @@ function MoneyInner() {
   const [auto, setAuto] = useState(null);
   const [status, setStatus] = useState(null);   // managers: is it on (the switch stays with the owner)
   useEffect(() => { if (!owner && me.features.auto_reminders) api("/followups/status").then(setStatus).catch(() => setStatus(null)); }, [owner, me.features.auto_reminders]);
+  const [fresh, setFresh] = useState(null);      // the amount just added, with its reminder
   const [open, setOpen] = useState({});   // due id → "history" | "edit"
   const loadAuto = () => (owner && me.features.auto_reminders ? api("/followups/auto").then(setAuto).catch(() => setAuto(null)) : Promise.resolve());
   useEffect(() => { loadAuto(); }, [owner, me.features.auto_reminders]);  // eslint-disable-line react-hooks/exhaustive-deps
@@ -132,12 +149,20 @@ function MoneyInner() {
           <Stat label="Collected this month" value={inr(t.collected_month)} money />
         </div>
       )}
+      <AddForm onAdded={(made) => { setFresh(made?.reminder ? made : null); reload(); }} />
+      {fresh && (
+        <div className="panel active">
+          <div className="row between"><span className="label">Reminder ready for {fresh.customer}</span>
+            <button className="btn sm ghost" onClick={() => setFresh(null)}>Close</button></div>
+          <div className="prompt">{fresh.reminder.text}</div>
+          <div className="row"><Remind key={fresh.id} d={fresh} reload={() => { setFresh(null); reload(); }} /></div>
+        </div>
+      )}
       {me.features.reminder_agent
         ? <p className="small muted">The payment reminder automation drafts a polite reminder at 10am for anything past its due date — every few days, up to 4 times — and puts it in your <Link to="/approvals">Send list</Link>. Add how customers pay you on the <Link to="/agents">Automations</Link> page.</p>
         : null}
       {me.features.quotations && <p className="small muted">Invoices you make from a quotation in <Link to="/quotes">Quotations &amp; invoices</Link> appear here on their own.</p>}
       <AutoLine auto={auto} owner={owner} on={status?.on} />
-      <AddForm onAdded={reload} />
       {data && !data.items.length && <div className="empty"><p className="muted">Nothing owed yet. Add the first payment a customer still has to make.</p></div>}
       {data?.items.length > 0 && (
         <table className="t cards">
@@ -173,15 +198,16 @@ function MoneyInner() {
                 {(() => {
                   const emails = (d.followups || []).filter((x) => x.ok && x.channel === "email").length;
                   const parts = [];
-                  if (d.reminders_sent) parts.push(`WhatsApp ${d.reminders_sent} of 4`);
+                  if (d.reminders_sent) parts.push(d.reminders_sent > 4 ? `WhatsApp ${d.reminders_sent}` : `WhatsApp ${d.reminders_sent} of 4`);
                   if (emails) parts.push(`${emails} ${emails === 1 ? "email" : "emails"}`);
                   return parts.length ? parts.join(" · ") : d.status === "due" && !d.phone && !d.email ? "No number or email" : "None yet";
                 })()}
               </td>
               <td>
                 <div className="row">
+                  {d.reminder && fresh?.id !== d.id && <Remind key={String(d.reminder.opened)} d={d} reload={reload} />}
                   {d.status === "due"
-                    ? <Busy className="btn sm primary" run={() => patch(d.id, { status: "paid" }, `Marked ${inr(d.amount)} paid`)}>Mark paid</Busy>
+                    ? <Busy className="btn sm" run={() => patch(d.id, { status: "paid" }, `Marked ${inr(d.amount)} paid`)}>Mark paid</Busy>
                     : <Busy className="btn sm ghost" run={() => patch(d.id, { status: "due" }, "Marked unpaid")}>Mark unpaid</Busy>}
                   <button className="btn sm ghost" onClick={() => flip(d.id, "history")}>{open[d.id] === "history" ? "Hide history" : "History"}</button>
                   <button className="btn sm ghost" onClick={() => flip(d.id, "edit")}>Edit</button>

@@ -177,6 +177,38 @@ async def clients(q: str = "", paid: str = "", cohort: str = "", user: dict = De
     return {"clients": out, "level": user["_level"], "cohorts": cohorts}
 
 
+async def _board_owners(user: dict, cohort: str) -> tuple[list[dict], str]:
+    """A coach: their own owners (one event batch if they pick it). An admin: everyone in an event batch, the latest event's
+    unless they pick another."""
+    from .. import event_window as ew
+    cohort = cohort.strip().upper()
+    if not bo.at_least(user["_level"], "admin"):
+        return await _client_list(user, "", "", cohort, 500), cohort
+    if not cohort:
+        c = await db().cohorts.find_one({"workshop_date": {"$nin": [None, ""]}}, {"code": 1}, sort=[("workshop_date", -1)])
+        cohort = c["code"] if c else ""
+    return (await ew.attendees(cohort) if cohort else []), cohort
+
+
+@router.get("/coach/board")
+async def event_board(cohort: str = "", user: dict = Depends(staff_user)):
+    """The event's live board: a tick for each step, the count for each step, the SIX list. The page reads it again every
+    half minute."""
+    from .. import event_board as eb
+    owners, code = await _board_owners(user, cohort)
+    return {**await eb.board(owners), "cohort": code}
+
+
+@router.get("/coach/six.csv")
+async def six_list(cohort: str = "", user: dict = Depends(staff_user)):
+    """Everyone with all six builds done, for a spreadsheet."""
+    from fastapi.responses import Response
+    from .. import event_board as eb
+    owners, code = await _board_owners(user, cohort)
+    return Response(eb.six_csv(await eb.board(owners)).encode("utf-8"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="SIX-list{"-" + code if code else ""}.csv"', "Cache-Control": "private, no-store"})
+
+
 async def _owner_search(q: str, limit: int = 30) -> list[dict]:
     """Business owners matching a name, business name or phone: never admins or team members."""
     q = q.strip()

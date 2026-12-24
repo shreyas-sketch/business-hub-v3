@@ -355,6 +355,7 @@ async def test_morning_digest_on_whatsapp(client):
     await c.post("/api/money", json={"customer": "Ramesh Patel", "phone": "9834001002", "amount": 5000, "due_date": old})
     await db().tasks.insert_many([{"_id": "t1", "ws": uid, "title": "Call supplier", "status": "open", "due": tomorrow.strftime("%Y-%m-%d")},
                                   {"_id": "t2", "ws": uid, "title": "Done one", "status": "done", "due": tomorrow.strftime("%Y-%m-%d")}])
+    assert (await c.patch("/api/agents/digest", json={"on": True})).json()["on"]      # nobody gets it until they switch it on
     await scheduler.tick(at=tomorrow.replace(hour=8, minute=20))
     assert await db().outbox.count_documents({"kind": "digest"}) == 0
     await scheduler.tick(at=tomorrow)

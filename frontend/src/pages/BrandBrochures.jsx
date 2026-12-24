@@ -22,6 +22,19 @@ const asText = (label, c, contact) => {
   return out.join("\n");
 };
 
+/** Phones can hand a file straight to WhatsApp; most computers can't, so there it's download and attach. */
+const canShareFiles = () => typeof navigator !== "undefined" && !!navigator.canShare
+  && navigator.canShare({ files: [new File([""], "x.pdf", { type: "application/pdf" })] });
+
+async function sharePdf(kind, label) {
+  const res = await fetch(`/api/brochures/${kind}.pdf`, { credentials: "same-origin" });
+  if (!res.ok) throw new Error("Couldn't make the PDF. Try again in a minute.");
+  const file = new File([await res.blob()], `${kind}-brochure.pdf`, { type: "application/pdf" });
+  try { await navigator.share({ files: [file], title: label }); } catch (e) {
+    if (e?.name !== "AbortError") throw new Error("Your phone didn't open the share menu. Use Download PDF, then attach it in WhatsApp.");
+  }
+}
+
 function Editor({ kind, label, content, contact, canEdit, onData }) {
   const [c, setC] = useState(content);
   const [err, setErr] = useState("");
@@ -57,8 +70,11 @@ function Editor({ kind, label, content, contact, canEdit, onData }) {
       <FormError msg={err} />
       <div className="row">
         {canEdit && <Busy className="btn primary" disabled={!dirty} onError={setErr} run={save}>Save changes</Busy>}
+        {dirty && <span className="small muted">Save first, so the PDF has your changes.</span>}
         <Copy text={asText(label, c, contact)} label="Copy all" />
-        <a className="btn sm" href={`/api/brochures/${kind}.txt`}>Download as text</a>
+        <a className={`btn sm ${dirty ? "" : "primary"}`} href={`/api/brochures/${kind}.pdf`} download>Download PDF</a>
+        {canShareFiles() && <Busy className="btn sm" onError={setErr} run={() => sharePdf(kind, label)}>Share PDF on WhatsApp</Busy>}
+        <a className="btn sm ghost" href={`/api/brochures/${kind}.txt`}>Download as text</a>
       </div>
     </div>
   );

@@ -14,7 +14,7 @@ from ..config import settings
 from ..db import db, now
 from . import runners  # noqa: F401  (attaches the built-in runners to the catalog)
 from .catalog import AGENTS, Spec, due_slot
-from .jobs import claim, execute, finish, hold, is_on_for, job_claim_key, retry_later
+from .jobs import ALWAYS_OPT_IN, claim, execute, finish, hold, is_on_for, job_claim_key, retry_later
 
 log = logging.getLogger("agents")
 PAID = [t for t in plans.TIERS if t != "free"]
@@ -118,6 +118,11 @@ async def run_slot(spec: Spec, owners: list[dict], slot: str, at: datetime) -> i
     for part in _chunks(list(keys)):
         off |= {s["ws"] async for s in db().agent_settings.find({"key": spec.key, "on": False, "ws": {"$in": part}}, {"ws": 1})}
     todo = [o for o in eligible if keys[o["_id"]] not in taken and o["_id"] not in off]
+    if spec.key in ALWAYS_OPT_IN:      # only the owners who switched it on themselves
+        chosen = set()
+        for part in _chunks([o["_id"] for o in todo]):
+            chosen |= {s["ws"] async for s in db().agent_settings.find({"key": spec.key, "opted_in": True, "ws": {"$in": part}}, {"ws": 1})}
+        todo = [o for o in todo if o["_id"] in chosen]
     if spec.ready and todo:   # one query for the whole slot, not one per owner
         ok = await _safe(spec.ready(todo), f"{spec.key} ready check") or set()
         todo = [o for o in todo if o["_id"] in ok]
