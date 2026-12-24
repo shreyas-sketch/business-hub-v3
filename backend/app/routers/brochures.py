@@ -13,6 +13,7 @@ to copy). Shown as a tab in Brand kit.
 brochures {_id: "{ws}:{kind}", owner_id, kind business|products, content {headline, subheadline, sections [{heading, text, points}],
            proof [..], cta}, generated, edited (bool), updated_at, by}
 """
+import asyncio
 import re
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -183,6 +184,25 @@ async def download(kind: str, ctx: Ctx = Depends(read_ctx)):
     text = as_text(b, await contact_block(ctx.ws), t.BROCHURES[kind][0])
     return Response(text.encode("utf-8"), media_type="text/plain; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{kind}-brochure.txt"'})
+
+
+@router.get("/{kind}.pdf")
+async def download_pdf(kind: str, ctx: Ctx = Depends(read_ctx)):
+    """The brochure in their brand's colours, fonts and logo, ready to send on WhatsApp or print. No AI."""
+    if kind not in KINDS:
+        raise HTTPException(404, "Not found")
+    _need_open(ctx)
+    b = await db().brochures.find_one({"_id": f"{ctx.ws}:{kind}"})
+    if not b:
+        raise HTTPException(404, "Write this brochure first.")
+    from .. import brochure_pdf
+    from .sitemagnets import _design_for
+    design, logo, business = await _design_for(ctx.ws)
+    data = await asyncio.to_thread(brochure_pdf.render, b.get("content") or {}, await contact_block(ctx.ws), t.BROCHURES[kind][0], design, business, logo)
+    await db().brochures.update_one({"_id": b["_id"]}, {"$set": {"pdf_at": now()}})
+    slug = re.sub(r"[^a-z0-9]+", "-", (business.get("name") or "").lower()).strip("-")[:40]
+    return Response(data, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="{(slug + "-") if slug else ""}{kind}-brochure.pdf"', "Cache-Control": "private, no-store"})
 
 
 async def ensure_indexes() -> None:

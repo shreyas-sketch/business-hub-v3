@@ -93,7 +93,11 @@ async def followup(owner: dict, run: dict):
             "$or": [{"status": "done"}, {"status": "scheduled", "run_at": {"$lte": run["at"]}},
                     {"status": "scheduled", "held_since": {"$ne": None}}]}, {"_id": 1}):
         raise Skip(f"A later follow-up to {who} is due too, so follow-up {n} was left out.")
-    text = await run_ai(owner, "followup", agent_tasks.followup(profile, lead, n, of), f"Follow-up {n} to {who}",
+    # written when the inquiry came in (followups_at_once): the first already waits in the Send list, the rest need no AI run
+    if await db().approvals.find_one({"ws": ws, "agent": "followup", "lead_id": lead["_id"], "n": n}, {"_id": 1}):
+        raise Skip(f"Follow-up {n} to {who} was written when the inquiry came in.")
+    ready = next((x["text"] for x in lead.get("followup_plan") or [] if x.get("n") == n and x.get("text")), None)
+    text = ready or await run_ai(owner, "followup", agent_tasks.followup(profile, lead, n, of), f"Follow-up {n} to {who}",
                         save_output=False, check=agent_tasks.followup_text)
     # the AI takes a few seconds: the lead may have been won, lost or deleted meanwhile — then nothing is drafted or sent
     now_lead = await db().leads.find_one({"_id": lead["_id"], "owner_id": ws}, {"status": 1})
@@ -106,6 +110,25 @@ async def followup(owner: dict, run: dict):
                               text, allow_act=not has_link(text), lead_id=lead["_id"], n=n)
     return (f"Sent follow-up {n} to {who} on its own." if a["status"] == "sent"
             else f"Follow-up {n} to {who} is ready in your Send list."), a["_id"]
+
+
+async def write_followups(owner: dict, lead: dict) -> None:
+    """All of a new inquiry's follow-ups at once (1 AI token): the first goes to the Send list and can be sent now, the others
+    are kept on the lead and reach the Send list on their day. Nothing is sent from here. When it can't be written, each one
+    is written on its day, as before."""
+    ws, days = owner["_id"], settings.followup_days
+    profile = await _profile(ws)
+    texts = await run_ai(owner, "followup", agent_tasks.followup_set(profile, lead, days), f"Follow-ups to {lead.get('name') or 'a lead'}",
+                         save_output=False, check=lambda r: agent_tasks.followup_set_texts(r, len(days)))
+    # the AI takes a few seconds: only for a lead that's still there and still open
+    r = await db().leads.update_one({"_id": lead["_id"], "owner_id": ws, "status": {"$nin": ["won", "lost"]}}, {"$set": {
+        "followup_plan": [{"n": n, "day": d, "text": t} for n, (d, t) in enumerate(zip(days, texts), 1)]}})
+    if not r.matched_count or await db().approvals.find_one({"ws": ws, "agent": "followup", "lead_id": lead["_id"]}, {"_id": 1}):
+        return
+    who = lead.get("name") or "a lead"
+    await create_approval(owner, ws, "followup", "followup", f"Follow-up 1 of {len(days)} to {who}", lead.get("name", ""), lead["phone"],
+                          texts[0], allow_act=False, lead_id=lead["_id"], n=1)
+    await record(ws, "followup", "done", f"Follow-ups to {who} are written. The first is ready in your Send list.", ref=lead["_id"])
 
 
 # ───────────────────────── Review request agent ─────────────────────────
@@ -142,11 +165,11 @@ async def review_request(owner: dict, run: dict):
 
 
 # ───────────────────────── Payment reminder agent ─────────────────────────
-def reminder_text(name: str, business: str, amount: str, due: str, how: str, invoice: str = "") -> str:
+def reminder_text(name: str, business: str, amount: str, due: str, how: str, invoice: str = "", ahead: bool = False) -> str:
     hello = f"Hello {name}," if name and name != "there" else "Hello,"
     inv = f" for invoice {invoice}" if invoice else ""
     pay = f" {how.rstrip('.')}." if how else ""
-    return (f"{hello} a gentle reminder from {business} that {amount}{inv} was due on {due}.{pay} "
+    return (f"{hello} a gentle reminder from {business} that {amount}{inv} {'is' if ahead else 'was'} due on {due}.{pay} "
             f"If you've already paid, please ignore this message. Thank you!")
 
 

@@ -38,6 +38,11 @@ async def _did_everything(uid: str) -> None:
     await db().brand_kits.insert_one({"_id": uid, "messages": {"core": "Fresh every morning"}})
     await db().sm_posts.insert_many([{"_id": f"p{i}-{uid}", "owner_id": uid} for i in range(30)])
     await db().users.update_one({"_id": uid}, {"$set": {"dashboard_seen_at": now()}})
+    # what the SIX list asks for on top (app/event_board.py)
+    await db().dues.update_one({"_id": f"u0-{uid}"}, {"$set": {"reminder_first_opened_at": now()}})
+    await db().brochures.insert_one({"_id": f"{uid}:business", "owner_id": uid, "kind": "business"})
+    await db().key_people.insert_one({"_id": f"kp-{uid}", "ws": uid, "name": "Invented Helper", "owner_answers": [{"q": "What?", "a": "Billing"}, {"q": "Who?", "a": ""}]})
+    await db().approvals.insert_one({"_id": f"a-{uid}", "ws": uid, "kind": "followup", "status": "pending", "opened_at": now()})
 
 
 async def test_the_checklist_shows_what_each_attendee_did_and_built(client):
