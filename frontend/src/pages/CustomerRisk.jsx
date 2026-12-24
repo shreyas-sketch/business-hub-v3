@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { localPhone, rs } from "../api.js";
-import { Gate, LoadError, Sheet, canAct, useHub, useLoad } from "../ui.jsx";
+import { Copy, Gate, LoadError, Sheet, canAct, useHub, useLoad } from "../ui.jsx";
 import { Loading, Pill } from "../v2.jsx";
 import SalesUpload from "./SalesUpload.jsx";
 import "./moneyinsights.css";
@@ -97,6 +97,7 @@ function Quiet({ r }) {
               <span className="amt money">{rupee(q.yearly_value)}<small>a year (estimate)</small></span>
               <div className="acts">
                 <a className="btn sm" href={q.whatsapp_link} target="_blank" rel="noreferrer">Check in on WhatsApp</a>
+                <Copy text={q.message} label="Copy message" className="btn sm ghost" />
                 {!q.phone && <span className="small muted">No number saved — WhatsApp will ask whom to send it to.</span>}
               </div>
             </div>

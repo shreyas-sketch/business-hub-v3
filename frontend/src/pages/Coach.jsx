@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ago, localPhone } from "../api.js";
-import { Busy, Field, FormError, Sheet, useHub, useLoad } from "../ui.jsx";
+import { Busy, Copy, Field, FormError, Sheet, useHub, useLoad } from "../ui.jsx";
 import { Empty, Loading, Pill } from "../v2.jsx";
 import { EventBoard } from "./EventBoard.jsx";
 import { FeatureStates, IndustryPicker } from "../templates.jsx";
@@ -227,6 +227,7 @@ function Blueprint({ id, hasForm }) {
               <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                 {b.state === "draft" && <Busy className="btn sm primary" disabled={changed} run={async () => { take(await api(`/coach/clients/${id}/blueprint/approve`, { method: "POST" })); toast("Blueprint approved"); }}>Approve</Busy>}
                 {b.state === "approved" && wa && <a className="btn sm" href={wa} target="_blank" rel="noreferrer">Send on WhatsApp</a>}
+                {b.state === "approved" && wa && <Copy text={waText} label="Copy message" className="btn sm ghost" />}
                 {b.state === "approved" && <Busy className="btn sm primary" run={async () => { take(await api(`/coach/clients/${id}/blueprint/sent`, { method: "POST" })); toast("Marked as sent"); }}>Mark as sent</Busy>}
                 <button className="btn sm ghost" onClick={() => setPreview(preview ? 0 : 1)}>{preview ? "Hide the preview" : "Preview the PDF"}</button>
                 <Busy className="btn sm ghost" run={async () => {

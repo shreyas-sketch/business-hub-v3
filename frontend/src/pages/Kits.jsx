@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import VoiceNote from "../components/VoiceNote.jsx";
 import KitPage from "../kit.jsx";
-import { ago, api, tokenSpan } from "../api.js";
+import { ago, api, tokenSpan, waLink } from "../api.js";
 import { Busy, Field, FormError, Gate, Modal, Sheet, Switch, canAct, useHub } from "../ui.jsx";
 import { Loading, Pill } from "../v2.jsx";
 import "./sops.css";
@@ -114,7 +114,7 @@ function Assign({ doc, assigned, onClose, onSaved }) {
 }
 
 /** Buttons on each SOP: who follows it, print, versions, assign. */
-function SopActions({ doc, onRestored }) {
+function SopActions({ doc, text, onRestored }) {
   const { me } = useHub();
   const [modal, setModal] = useState(null);
   const [assigned, setAssigned] = useState(doc.assigned || null);
@@ -122,6 +122,7 @@ function SopActions({ doc, onRestored }) {
     <>
       {(assigned?.name || assigned?.role) && <Pill kind="on">Followed by {assigned.name || assigned.role}</Pill>}
       {doc.content?.function && <Pill>{doc.content.function}</Pill>}
+      <a className="btn sm primary" href={waLink(text)} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
       <a className="btn sm ghost" href={`/api/kits/sop/${doc.id}/print`} target="_blank" rel="noreferrer">Print / PDF</a>
       <button className="btn sm ghost" onClick={() => setModal("versions")}>Versions</button>
       {canAct(me, "manager") && <button className="btn sm ghost" onClick={() => setModal("assign")}>Assign</button>}
@@ -349,7 +350,7 @@ export function Sops() {
       inputs={[{ key: "process", label: "Which process or situation?", placeholder: "Taking a new order on WhatsApp", required: true },
                { key: "notes", label: "How you do it today (optional)", type: "textarea", placeholder: "Type the steps the way you'd explain them to a new person." }]}
       inputsExtra={(set) => <><ScenarioToggle set={set} /><VoiceNote onText={(t) => set((v) => ({ ...v, notes: (v.notes ? v.notes + "\n" : "") + t }))} /></>}
-      extraActions={(doc) => <SopActions doc={doc} onRestored={() => setVersion((v) => v + 1)} />}
+      extraActions={(doc, text) => <SopActions doc={doc} text={text} onRestored={() => setVersion((v) => v + 1)} />}
       fields={SOP_FIELDS} />
   );
 }

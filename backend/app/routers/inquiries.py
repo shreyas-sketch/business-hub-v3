@@ -273,7 +273,55 @@ async def list_inquiries(channel: str = "", status: str = "", ctx: Ctx = Depends
                       "quote": auto_quote.status_view(x, numbers) if ctx.has("quotations") or x.get("auto_quote") else None,
                       "template_reply": {"at": x["template_reply"]["at"].isoformat(), "text": x["template_reply"].get("text", "")} if x.get("template_reply") else None})
     counts = {k: sum(1 for i in items if i["status"] == k) for k in ("new", "proposal_sent", "in_pipeline")}
-    return {"items": items[:200], "counts": counts, "channels": CHANNELS}
+    tests = [{"id": x["_id"], "name": x.get("name", ""), "phone": x.get("phone", ""), "email": x.get("email", ""), "message": x.get("message", ""),
+              "channel_label": CHANNELS.get(x.get("source", "website"), (x.get("source") or "").title()), "created_at": x["created_at"].isoformat()}
+             async for x in db().test_leads.find({"owner_id": ctx.ws}).sort("created_at", -1).limit(100)]
+    return {"items": items[:200], "counts": counts, "channels": CHANNELS, "tests": tests}
+
+
+class TestIn(BaseModel):
+    test: bool = True
+
+
+@router.post("/inquiries/{lead_id}/test")
+async def mark_test(lead_id: str, body: TestIn, ctx: Ctx = Depends(feature("inquiry_desk", "manager"))):
+    """An inquiry someone sent to try the form. It moves out of `leads` into `test_leads`, so every number, list and automation
+    that reads leads leaves it out, and what was waiting to go to that person is withdrawn. Moving it back brings the inquiry
+    back; what was withdrawn stays withdrawn."""
+    from ..agents.approvals import expire
+    src, dst = (db().leads, db().test_leads) if body.test else (db().test_leads, db().leads)
+    q = {"_id": lead_id, "owner_id": ctx.ws}
+    lead = await src.find_one(q)
+    if not lead:
+        if await dst.find_one(q, {"_id": 1}):      # a double tap
+            return {"ok": True}
+        raise HTTPException(404, "Not found")
+    if body.test:
+        if lead.get("status") == "won":
+            raise HTTPException(409, "This one is marked won, so it can't be a test. Change its status first.")
+        if lead.get("proposal_writing") and not lead.get("proposal") and now() - lead["created_at"] < WRITING_FOR:
+            raise HTTPException(409, "Its proposal is still being written. Try again in a few seconds.")
+        # the draft quotation the hub made by itself goes with it; one the owner made or sent is theirs
+        auto = {"ws": ctx.ws, "lead_id": lead_id, "kind": "quote", "created_by": "auto_quote", "status": "draft"}
+        lead["test_quotes"] = [x async for x in db().quotes.find(auto)]
+        lead.update(test_at=now(), test_by=ctx.actor)
+        lead.pop("proposal_writing", None)
+    held = [] if body.test else lead.pop("test_quotes", None) or []
+    if not body.test:
+        lead.pop("test_at", None)
+        lead.pop("test_by", None)
+    await dst.replace_one({"_id": lead_id}, lead, upsert=True)     # written in the new place before it leaves the old one
+    await src.delete_one(q)
+    if body.test:
+        await db().quotes.delete_many({**auto, "_id": {"$in": [x["_id"] for x in lead["test_quotes"]]}})
+        await jobs.cancel({"ws": ctx.ws, "payload.lead_id": lead_id}, "Marked as a test inquiry")
+        await expire({"ws": ctx.ws, "lead_id": lead_id}, "Marked as a test inquiry")
+    for x in held:
+        await db().quotes.replace_one({"_id": x["_id"]}, x, upsert=True)
+    await db().lead_response_log.update_many({"ws": ctx.ws, "lead_id": lead_id}, {"$set": {"test": body.test}})
+    dashboard_cache.bust(ctx.ws)
+    await track("inquiry_test", ctx.ws, test=body.test)
+    return {"ok": True}
 
 
 def _with_plan(lead: dict, f: dict | None, running: bool) -> dict | None:

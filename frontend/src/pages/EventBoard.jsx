@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { localPhone } from "../api.js";
+import { localPhone, rs } from "../api.js";
 import { LoadError, useLoad } from "../ui.jsx";
 import { Empty, Loading, Pill } from "../v2.jsx";
 
@@ -55,7 +55,8 @@ export function EventBoard({ cohort = "", admin }) {
                 </td>
                 <td>{o.six ? <Pill kind="on">All six</Pill> : <Pill kind={o.done ? "warn" : "off"}>{o.done} of 6</Pill>}</td>
                 {d.steps.map((s) => <td key={s.key} style={{ textAlign: "center" }}>{o.steps[s.key]
-                  ? <b className="ok-text" role="img" aria-label={`${s.label}: done`}>✓</b> : <span className="muted" role="img" aria-label={`${s.label}: not yet`}>–</span>}</td>)}
+                  ? <b className="ok-text" role="img" aria-label={`${s.label}: done`}>✓</b> : <span className="muted" role="img" aria-label={`${s.label}: not yet`}>–</span>}
+                  {s.key === "profit" && o.profit && <div className="small" style={{ minWidth: 150 }}><b className="money">{rs(o.profit.monthly)}</b> a month<div className="muted">{o.profit.headache}</div></div>}</td>)}
               </tr>
             ))}</tbody>
           </table>

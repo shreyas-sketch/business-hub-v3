@@ -133,6 +133,7 @@ function Draft({ x, d, reload }) {
         {(waiting || open) && <div className="prompt">{x.text}</div>}
         <div className="row">
           {wa?.status === "pending" && <a className={`btn sm ${wa.opened ? "" : "primary"}`} href={wa.link} target="_blank" rel="noopener" onClick={tap}>{wa.opened ? "Open WhatsApp again" : "Send on WhatsApp"}</a>}
+          {wa?.status === "pending" && <Copy text={x.text} label="Copy message" className="btn sm ghost" />}
           {wa?.status === "pending" && wa.opened && (
             <Busy className="btn sm primary" run={async () => { await api(`/win-back/${x.id}/whatsapp-sent`, { method: "POST" }); toast(`Marked as sent to ${x.name}`); done(); }}>Yes, it's sent</Busy>
           )}

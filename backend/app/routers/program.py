@@ -311,6 +311,7 @@ class LeversIn(BaseModel):
     grow_frequency: float = Field(default=10, ge=0, le=500)
     funnel: dict[str, str] = Field(default_factory=dict)   # stage → what we'll do (and which AI tool)
     pledge: str = Field(default="", max_length=600)
+    margin: float | None = Field(default=None, ge=0, le=100)     # profit kept from each ₹100 of sales; blank: no profit shown
 
 
 def levers_result(i: dict) -> dict:
@@ -325,7 +326,8 @@ def levers_result(i: dict) -> dict:
         steps.append({"lever": label, "pct": i[key], "before": round(running), "after": round(after), "adds": round(after - running)})
         running = after
     return {"revenue": round(now_rev), "new_revenue": round(new_rev), "growth_pct": round((new_rev / now_rev - 1) * 100, 1) if now_rev else None,
-            "extra": round(new_rev - now_rev), "multiplier": round(mult, 4), "steps": steps,
+            "extra": round(new_rev - now_rev),
+            "extra_profit": round((new_rev - now_rev) * i["margin"] / 100) if i.get("margin") is not None else None, "multiplier": round(mult, 4), "steps": steps,
             "simple_sum_pct": round(i["grow_customers"] + i["grow_value"] + i["grow_frequency"], 1)}
 
 
@@ -373,6 +375,46 @@ async def save_levers(body: LeversIn, ctx: Ctx = Depends(feature("revenue_levers
                                                     "history": _lever_history(prev, inputs), "updated_at": now(), "by": ctx.actor},
                                   upsert=True)
     return {"levers": public(await db().levers.find_one({"_id": ctx.ws})), "stages": [{"key": k, "label": l} for k, l in STAGES5]}
+
+
+# ═════════════════════════ The live profit activity (the one-day event, 3:00 pm) ═════════════════════════
+# One headache in the owner's own numbers: times a month × cost each time × half = profit back every month. It opens with the
+# Revenue Multiplier. profit_activity {_id: ws, headache, times, cost, part, monthly, updated_at, by}; the coach reads it on the board.
+FIX_SHARE = 0.5            # a fix is counted as stopping half, never all of it
+PROFIT_PARTS = {           # the part of OwnerDesk that works on it: key → (name, page)
+    "website": ("Website", "/website"), "prospects": ("Find new customers", "/prospects"), "inquiries": ("Inquiries and follow-ups", "/inquiries"),
+    "quotations": ("Quotations", "/quotes"), "payments": ("Payment follow-up", "/money"), "sops": ("SOP Writer", "/sops"),
+    "compliance": ("Compliance calendar", "/compliance"), "knowhow": ("Key-person knowledge", "/key-person"), "brand": ("Brand kit", "/brand-kit"),
+    "dashboard": ("Dashboard", "/dashboard")}
+
+
+class ProfitIn(BaseModel):
+    headache: str = Field(min_length=3, max_length=200)
+    times: float = Field(gt=0, le=10_000)              # times a month
+    cost: float = Field(gt=0, le=1e9)                  # ₹ each time
+    part: str = Field(max_length=20)
+
+
+def _profit_view(d: dict | None) -> dict:
+    return {"entry": public(d) if d else None, "share": FIX_SHARE, "parts": [{"key": k, "label": n, "path": p} for k, (n, p) in PROFIT_PARTS.items()]}
+
+
+@router.get("/profit-activity")
+async def get_profit_activity(ctx: Ctx = Depends(feature("revenue_levers", "manager"))):
+    return _profit_view(await db().profit_activity.find_one({"_id": ctx.ws}))
+
+
+@router.put("/profit-activity")
+async def save_profit_activity(body: ProfitIn, ctx: Ctx = Depends(feature("revenue_levers", "manager"))):
+    headache = " ".join(body.headache.split())
+    if len(headache) < 3:
+        raise HTTPException(400, "Write your headache in one line.")
+    if body.part not in PROFIT_PARTS:
+        raise HTTPException(400, "Pick the part of OwnerDesk that fixes it.")
+    await db().profit_activity.replace_one({"_id": ctx.ws}, {
+        "_id": ctx.ws, "headache": headache, "times": body.times, "cost": body.cost, "part": body.part,
+        "monthly": round(body.times * body.cost * FIX_SHARE), "updated_at": now(), "by": ctx.actor}, upsert=True)
+    return _profit_view(await db().profit_activity.find_one({"_id": ctx.ws}))
 
 
 # ═════════════════════════ Customer portfolio (Action Program) ═════════════════════════

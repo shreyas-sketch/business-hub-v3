@@ -101,6 +101,7 @@ const AdminOnboarding = lazy(() => import("./pages/AdminOnboarding.jsx"));
 const Prospects = lazy(() => import("./pages/Prospects.jsx"));
 const CallCoach = lazy(() => import("./pages/CallCoach.jsx"));
 const ProfitNote = lazy(() => import("./pages/ProfitNote.jsx"));
+const ProfitActivity = lazy(() => import("./pages/ProfitActivity.jsx"));
 const AiTeam = lazy(() => import("./pages/AiTeam.jsx"));
 // v2.5: industry templates, coaches, super admin
 const Templates = lazy(() => import("./pages/Templates.jsx"));
@@ -148,6 +149,7 @@ const PAGES = [
   // v2.4: the growth features
   ["/prospects", Prospects, "prospects", "manager"], ["/prospects/:id", Prospects, "prospects", "manager"],
   ["/call-coach", CallCoach, "call_coach", "manager"], ["/ai-team", AiTeam, "ai_team", "manager"],
+  ["/profit-activity", ProfitActivity, "revenue_levers", "manager"],   // the one-day event's 3:00 activity: comes with Revenue Multiplier
   ["/profit-note", ProfitNote, "profit_note", "owner"],
   // v2.5: industry templates (the owner or a manager; a coach looking at the hub)
   ["/templates", Templates, null, "manager"],

@@ -26,6 +26,7 @@ STEPS = [                       # (key, the build it counts toward, what the coa
     ("multiplier", None, "Revenue Multiplier"),
     ("dashboard", None, "Dashboard opened"),
     ("morning", None, "Morning message on"),
+    ("profit", None, "Profit activity"),
     ("knowhow", "data", "Know-how entry"),
     ("brandkit", "brand", "Brand kit"),
     ("brochure", "brand", "Brochure"),
@@ -51,6 +52,7 @@ _WHERE = {
     "quotation": ("quotes", "ws", {"kind": "quote", "$nor": [{"created_by": "auto_quote", "status": "draft"}]}),
     "multiplier": ("levers", "_id", {}),
     "morning": ("agent_settings", "ws", {"key": "digest", "on": True, "opted_in": True}),
+    "profit": ("profit_activity", "_id", {}),
     "knowhow": ("key_people", "ws", {"$or": _ANSWERED}),
     "brandkit": ("brand_kits", "_id", {"messages": {"$nin": [None, {}]}}),
     "brochure": ("brochures", "owner_id", {}),
@@ -68,6 +70,8 @@ async def steps_for(users: list[dict]) -> dict[str, dict[str, bool]]:
     did: dict[str, set] = {}
     for step, (coll, field, q) in _WHERE.items():
         did[step] = set(await db()[coll].distinct(field, {field: {"$in": ids}, **q}))
+    # one a coach sent as a test, marked so since: it still arrived on their page
+    did["inquiry"] |= set(await db().test_leads.distinct("owner_id", {"owner_id": {"$in": ids}, "source": "website"}))
     # opened in their own WhatsApp, or sent: from Money owed, an inquiry, or the Send list
     used = {"$or": [{"opened_at": {"$ne": None}}, {"status": "sent"}]}
     did["reminder"] = set(await db().dues.distinct("ws", {"ws": {"$in": ids}, "reminder_first_opened_at": {"$ne": None}})) | set(
@@ -88,6 +92,8 @@ async def board(users: list[dict]) -> dict:
     biz = {b["owner_id"]: b async for b in db().businesses.find({"owner_id": {"$in": ids}}, {"owner_id": 1, "name": 1, "city": 1})}
     sites = {s["owner_id"]: s["slug"] async for s in db().sites.find({"owner_id": {"$in": ids}, "status": "live"}, {"owner_id": 1, "slug": 1}) if s.get("slug")}
     forms = {f["_id"]: f.get("answers") or {} async for f in db().signup_forms.find({"_id": {"$in": ids}}, {"answers.q3": 1, "answers.q14": 1})}
+    profit = {p["_id"]: {"headache": p["headache"], "monthly": p["monthly"]}
+              async for p in db().profit_activity.find({"_id": {"$in": ids}}, {"headache": 1, "monthly": 1})}
     names = {c["_id"]: c["name"] async for c in db().coaches.find({"active": True}, {"name": 1})}
     coach: dict[str, list[str]] = {}
     async for c in db().coach_clients.find({"owner_id": {"$in": ids}}, {"owner_id": 1, "coach_id": 1}):
@@ -100,7 +106,7 @@ async def board(users: list[dict]) -> dict:
         rows.append({"id": i, "name": u.get("name", ""), "phone": u.get("phone", ""), "business": (biz.get(i) or {}).get("name", ""),
                      "city": (biz.get(i) or {}).get("city", ""), "coach": ", ".join(sorted(coach.get(i, []))),
                      "page": site_url(sites[i]) if i in sites else None, "team": _answer(forms.get(i), "q3"), "sales": _answer(forms.get(i), "q14"),
-                     "steps": st, "builds": built, "done": sum(built.values()), "six": all(built.values()),
+                     "profit": profit.get(i), "steps": st, "builds": built, "done": sum(built.values()), "six": all(built.values()),
                      "started": any(st[k] for k in STARTED), "paid": plans.is_paid(u)})
     rows.sort(key=lambda r: (r["business"] or r["name"] or r["phone"]).lower())
     return {"steps": [{"key": k, "label": lab, "build": b, "count": sum(r["steps"][k] for r in rows)} for k, b, lab in STEPS],

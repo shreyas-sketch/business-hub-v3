@@ -70,7 +70,8 @@ async def _multiplier(u: dict, since: datetime) -> bool:
 
 
 async def _inquiries(u: dict, since: datetime) -> bool:
-    return bool(await _n("leads", {"owner_id": u["_id"], "source": "website"}))
+    q = {"owner_id": u["_id"], "source": "website"}
+    return bool(await _n("leads", q) or await _n("test_leads", q))      # a coach's test counts as received
 
 
 async def _quote(u: dict, since: datetime) -> bool:
@@ -187,7 +188,7 @@ async def built(u: dict) -> dict:
         r = lev["result"]
         out["multiplier"] = (f"{inr(round((r.get('revenue') or 0) * 100))} → {inr(round((r.get('new_revenue') or 0) * 100))} a year"
                              + (f" (+{r['growth_pct']}%)" if r.get("growth_pct") is not None else ""))
-    n = await db().leads.count_documents({"owner_id": ws, "source": "website"})
+    n = sum([await db()[c].count_documents({"owner_id": ws, "source": "website"}) for c in ("leads", "test_leads")])
     if n:
         out["inquiries"] = f"{n} {'inquiry' if n == 1 else 'inquiries'} from the website"
     n = await db().quotes.count_documents({"ws": ws, "kind": "quote"})

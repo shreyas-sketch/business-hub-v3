@@ -44,6 +44,7 @@ async def ensure_indexes() -> None:
     await d.sites.create_index("slug", unique=True)
     await d.sites.create_index("owner_id", unique=True)
     await d.leads.create_index([("owner_id", 1), ("created_at", -1)])
+    await d.test_leads.create_index([("owner_id", 1), ("created_at", -1)])
     await d.usage.create_index([("user_id", 1), ("month", 1)], unique=True)
     await d.runs.create_index([("user_id", 1), ("created_at", -1)])
     await d.outputs.create_index([("user_id", 1), ("created_at", -1)])
