@@ -61,6 +61,44 @@ function Extras() {
   );
 }
 
+/** The automatic WhatsApp reply on every attendee's page, from one connected number (shared_reply.py). Only an account whose
+    number is connected with an instant reply template can be chosen; the super admin switches it. */
+function SharedReply() {
+  const { toast } = useHub();
+  const [s, reload] = useLoad("/admin/event/shared-reply");
+  const [phone, setPhone] = useState(null);
+  const [err, setErr] = useState("");
+  if (!s) return null;
+  const to = phone ?? s.phone;
+  const save = async (on) => {
+    setErr("");
+    await api("/admin/event/shared-reply", { method: "PUT", body: { on, phone: to } });
+    toast(on ? "On. Every attendee's page now replies on WhatsApp." : "Off. Only pages with their own connected number reply.");
+    setPhone(null); reload();
+  };
+  return (
+    <div className={`panel ${s.on ? "active" : ""}`}>
+      <div className="row between">
+        <div className="stack" style={{ gap: 4 }}>
+          <span className="label">Automatic WhatsApp reply on every attendee's page</span>
+          <span className="small">{s.on
+            ? `On. An inquiry on any attendee's page is answered at once from ${s.business || s.phone}'s WhatsApp number, with the attendee's business name in it.`
+            : "Off. Only pages whose owner connected their own WhatsApp number reply on their own."}</span>
+          <span className="small muted">For attendees whose access code is open. {s.sent_today} sent and {s.failed_today} failed in the last 24 hours.</span>
+          {s.problem && <span className="small" role="alert">{s.problem}</span>}
+        </div>
+        <Pill kind={s.on ? "on" : "off"}>{s.on ? "On" : "Off"}</Pill>
+      </div>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <Field label="Send from this account's WhatsApp" hint="The account's login number. Its WhatsApp must be connected."><input className="input" inputMode="tel" maxLength={18} value={to} onChange={(e) => setPhone(e.target.value)} /></Field>
+        <Busy className="btn sm primary" disabled={!to.trim() || (s.on && to === s.phone)} onError={setErr} run={() => save(true)}>{s.on ? "Change the number" : "Switch on"}</Busy>
+        {s.on && <Busy className="btn sm ghost" onError={setErr} run={() => save(false)}>Switch off</Busy>}
+      </div>
+      <FormError msg={err} />
+    </div>
+  );
+}
+
 /** The link and its QR are built from APP_URL. If that names another site (the v2 hub, an old domain), a scan lands there,
     not on this hub's event page: say so before the room scans it. */
 function WrongAddress({ link }) {
@@ -318,6 +356,7 @@ export default function AdminEvent() {
       sub="Open the event link, put its QR on the projector, and watch packs being built and each demo being done.">
       <Preset />
       <Extras />
+      <SharedReply />
       {!list ? <Loading /> : !list.length ? <Empty>Create a cohort first in <Link to="/admin">Admin</Link> (code, name, date). Each cohort can be an event.</Empty> : (
         <>
           <div className="row">

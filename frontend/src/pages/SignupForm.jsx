@@ -7,6 +7,7 @@ import "./signup.css";
  * v2.5: the 15-question sign-up form, right after a new owner signs up (filled on the welcome call before the event).
  * Opening screen → one question at a time (Next / Back, Submit on the last) → closing screen.
  * The answers go to their coach, who downloads them as a PDF.
+ * "Skip for now" keeps the answers so far and goes on; the hub's event steps and the coach page lead back here.
  * `onDone`: the live event link shows it right after the account is made, and carries on to the pack form instead of the hub.
  */
 export default function SignupForm({ onDone, doneButton }) {
@@ -46,6 +47,10 @@ export default function SignupForm({ onDone, doneButton }) {
       setAnswers({ ...answers, [q.id]: opt });
     }
   };
+  const skip = async () => {
+    await api("/signup-form/skip", { method: "POST", body: { answers } });
+    await leave();
+  };
   const submit = async () => {
     const m = check(q);
     if (m) { setErr(m); return; }
@@ -69,7 +74,12 @@ export default function SignupForm({ onDone, doneButton }) {
             <h1>{d.intro.title}</h1>
             <p className="sub">{d.intro.intro}</p>
             <p className="muted">{d.intro.second}</p>
-            <button className="btn primary" onClick={() => setI(0)}>{d.done ? "Look at my answers" : d.intro.button}</button>
+            <div className="row" style={{ gap: 8 }}>
+              <button className="btn primary" onClick={() => setI(0)}>{d.done ? "Look at my answers" : Object.keys(answers).length ? "Carry on" : d.intro.button}</button>
+              {!d.done && <Busy className="btn ghost" onError={setErr} run={skip}>Skip for now</Busy>}
+            </div>
+            {!d.done && <p className="small muted">Short of time? Skip and finish them later today. Your coach makes your X-Ray report from them.</p>}
+            <FormError msg={err} />
           </>
         )}
         {q && (
@@ -99,6 +109,7 @@ export default function SignupForm({ onDone, doneButton }) {
               <button className="btn ghost" type="button" onClick={() => { setErr(""); setI(i - 1); }}>Back</button>
               {i < questions.length - 1 ? <button className="btn primary" type="button" onClick={next}>Next</button>
                 : <Busy className="btn primary" run={submit}>Submit</Busy>}
+              {!d.done && <Busy className="btn ghost sf-skip" onError={setErr} run={skip}>Skip for now</Busy>}
             </div>
           </>
         )}

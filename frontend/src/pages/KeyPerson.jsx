@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ago, api, tokenSpan, waLink } from "../api.js";
 import { Busy, Copy, Field, FormError, LoadError, Sheet, useHub, useLoad } from "../ui.jsx";
 import { Empty, Loading, Pill } from "../v2.jsx";
+import VoiceNote from "../components/VoiceNote.jsx";
 import "./expenses.css";
 import "./data.css";
 
@@ -30,7 +31,7 @@ function AddPerson({ onAdded, onCancel }) {
       <Field label="Department (optional)"><input className="input" maxLength={60} value={f.department} onChange={(e) => setF({ ...f, department: e.target.value })} /></Field>
       <FormError msg={err} />
       <div className="row">
-        <Busy className="btn primary" disabled={f.name.trim().length < 2 || f.role.trim().length < 2} onError={(e) => setErr(e.message)}
+        <Busy className="btn primary" disabled={f.name.trim().length < 2 || f.role.trim().length < 2} onError={setErr}
           run={async () => onAdded(await api("/key-person", { method: "POST", body: f }))}>Add</Busy>
         {onCancel && <button className="btn ghost" onClick={onCancel}>Cancel</button>}
       </div>
@@ -57,7 +58,7 @@ function OwnerStep({ p, set }) {
       <Step n={1} title={`Tell us about ${name}`}>
         <p className="small">The hub writes up to 5 questions about {name}'s work for you. Your answers shape the questions {name} gets next.</p>
         <FormError msg={err} />
-        <Busy className="btn primary ai" onError={(e) => setErr(e.message)} run={async () => set(await api(`/key-person/${p.id}/owner-questions`, { method: "POST" }))}>
+        <Busy className="btn primary ai" onError={setErr} run={async () => set(await api(`/key-person/${p.id}/owner-questions`, { method: "POST" }))}>
           Write my questions · {p.costs.owner_questions} token</Busy>
       </Step>
     );
@@ -68,12 +69,13 @@ function OwnerStep({ p, set }) {
         <div key={q} className="kp-q">
           <span className="small"><b>{q}</b></span>
           <textarea className="textarea" maxLength={1500} value={answers[i] || ""} onChange={(e) => setAnswers(answers.map((a, j) => (j === i ? e.target.value : a)))} />
+          <VoiceNote compact purpose="keyperson" onText={(t) => setAnswers((all) => p.owner_questions.map((_, j) => (j === i ? `${(all[j] || "").trim()} ${t}`.trim().slice(0, 1500) : all[j] || "")))} />
         </div>
       ))}
       <FormError msg={err} />
       <div className="row">
-        <Busy className="btn" onError={(e) => setErr(e.message)} run={async () => set(await api(`/key-person/${p.id}/owner-answers`, { method: "PUT", body: { answers } }))}>Save my answers</Busy>
-        <span className="small muted">Never write passwords or personal details — only how the work is done.</span>
+        <Busy className="btn" onError={setErr} run={async () => set(await api(`/key-person/${p.id}/owner-answers`, { method: "PUT", body: { answers } }))}>Save my answers</Busy>
+        <span className="small muted">Type or speak, in any language. Each spoken answer uses 1 token. Never give passwords or personal details — only how the work is done.</span>
       </div>
     </Step>
   );
@@ -113,7 +115,7 @@ function Questions({ p, set }) {
       <FormError msg={err} />
       <div className="row">
         <button className="btn sm" disabled={edit.length >= 25} onClick={() => setEdit([...edit, { section: SECTIONS[0], q: "", hint: "" }])}>Add a question</button>
-        <Busy className="btn primary" onError={(e) => setErr(e.message)}
+        <Busy className="btn primary" onError={setErr}
           run={async () => { set(await api(`/key-person/${p.id}/questionnaire`, { method: "PUT", body: { questions: edit.filter((q) => q.q.trim()) } })); setEdit(null); }}>Save the questions</Busy>
         <button className="btn ghost" onClick={() => setEdit(null)}>Cancel</button>
       </div>
@@ -132,12 +134,12 @@ function QuestionnaireStep({ p, set }) {
         <>
           <p className="small">12 to 20 questions shaped from your answers: {name}'s daily work, the steps, the decisions, who they deal with and what goes wrong. Never passwords or anything personal.</p>
           <FormError msg={err} />
-          <Busy className="btn primary ai" disabled={!ready} onError={(e) => setErr(e.message)} run={async () => set(await api(`/key-person/${p.id}/questionnaire`, { method: "POST" }))}>
+          <Busy className="btn primary ai" disabled={!ready} onError={setErr} run={async () => set(await api(`/key-person/${p.id}/questionnaire`, { method: "POST" }))}>
             Write {name}'s questionnaire · {p.costs.questionnaire} token</Busy>
           {!ready && <span className="small muted">Answer the questions in step 1 first.</span>}
           {p.industry_questions?.length >= 3 && (   /* v2.5: the industry template's starter questions, no AI token */
             <div className="row" style={{ alignItems: "center" }}>
-              <Busy className="btn sm" onError={(e) => setErr(e.message)}
+              <Busy className="btn sm" onError={setErr}
                 run={async () => set(await api(`/key-person/${p.id}/questionnaire`, { method: "PUT", body: { questions: p.industry_questions.map((q) => ({ section: q.section, q: q.q, hint: "" })) } }))}>
                 Use your industry's {p.industry_questions.length} questions instead</Busy>
               <span className="small muted">Free. You can change them after.</span>
@@ -197,8 +199,8 @@ function AnswersStep({ p, set }) {
           ))}
           <FormError msg={err} />
           <div className="row">
-            <Busy className="btn" onError={(e) => setErr(e.message)} run={() => save(false)}>Save</Busy>
-            <Busy className="btn primary" onError={(e) => setErr(e.message)} run={() => save(true)}>These are the answers</Busy>
+            <Busy className="btn" onError={setErr} run={() => save(false)}>Save</Busy>
+            <Busy className="btn primary" onError={setErr} run={() => save(true)}>These are the answers</Busy>
           </div>
         </div>
       )}
@@ -216,7 +218,7 @@ function SkillStep({ p, set }) {
         <>
           <p className="small">From the answers, the hub writes an AI agent skill file, a role card for the agent, and an SOP for each job {first(p.name)} described — into your SOP library.</p>
           <FormError msg={err} />
-          <Busy className="btn primary ai" disabled={!ready} onError={(e) => setErr(e.message)} run={async () => set(await api(`/key-person/${p.id}/skill`, { method: "POST" }))}>
+          <Busy className="btn primary ai" disabled={!ready} onError={setErr} run={async () => set(await api(`/key-person/${p.id}/skill`, { method: "POST" }))}>
             Build the agent skill · {p.costs.skill} token</Busy>
         </>
       ) : (
@@ -244,7 +246,7 @@ function SkillStep({ p, set }) {
             <Busy className="btn ai" run={async () => set(await api(`/key-person/${p.id}/add-to-agent`, { method: "POST" }))}>{p.in_brain ? "Update it in your AI staff" : "Add to your AI staff"}</Busy>
           ) : <p className="small muted">Plans with AI staff can add this skill to an agent. For now, keep the file — it's the agent's instructions, ready when you are.</p>}
           <FormError msg={err} />
-          <Busy className="btn sm ghost ai" onError={(e) => setErr(e.message)} run={async () => set(await api(`/key-person/${p.id}/skill`, { method: "POST" }))}>Build it again · {p.costs.skill} token</Busy>
+          <Busy className="btn sm ghost ai" onError={setErr} run={async () => set(await api(`/key-person/${p.id}/skill`, { method: "POST" }))}>Build it again · {p.costs.skill} token</Busy>
         </>
       )}
     </Step>

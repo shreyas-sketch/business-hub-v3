@@ -14,19 +14,19 @@ function AuditLine({ engine }) {
 function AuditResult({ engine }) {
   const [a] = useLoad("/audit");
   if (!a) return null;
-  if (!a.latest) return <p className="small muted"><Link to="/audit">Take the Engine Audit</Link> to see what this engine is costing you today.</p>;
+  if (!a.latest) return <p className="small muted"><Link to="/audit">Take the Engine Audit</Link> to see what is missing in this engine.</p>;
   const e = (a.latest.engines || []).find((x) => x.key === engine);
   if (!e) return null;
+  const hurts = (a.latest.answers || []).find((r) => r.engine === engine && r.status !== "have")?.result?.label;
   return (
     <div className="panel">
       <span className="label">Your Engine Audit</span>
       <p>
         <b>{e.in_place ?? 0} of {e.total ?? 0}</b> in place.
         {e.cost_month ? <> Gaps cost about <span className="money">{rs(e.cost_month)}</span> a month</> : null}
-        {e.hours_week ? <>{e.cost_month ? " and" : " Gaps take"} about <b>{Math.round(e.hours_week)} hours</b> a week</> : null}
-        {e.cost_month || e.hours_week ? "." : ""}
+        {e.cost_month ? "." : ""}{hurts ? <> The gaps hurt: <b>{hurts}</b>.</> : null}
       </p>
-      <span className="small muted">{e.cost_month ? "Estimated from your own numbers." : "Typical hours for a small business."} <Link to="/audit">Open the audit</Link></span>
+      <span className="small muted">{e.cost_month ? "Estimated from your own numbers. " : ""}<Link to="/audit">Open the audit</Link></span>
     </div>
   );
 }

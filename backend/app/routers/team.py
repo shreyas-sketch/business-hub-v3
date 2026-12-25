@@ -532,13 +532,14 @@ VOICE_MAX = 10 * 1024 * 1024
 
 # What a voice note is for → the plan feature and the lowest role that may send it
 VOICE_USES = {"sop": ("voice_sop", "manager"), "meeting": ("meetings", "staff"), "onboarding": ("business_brain", "owner"),
-              "polish": ("polish_voice", "staff"), "quote": ("quotations", "manager"), "gym": ("training_gym", "staff")}
+              "polish": ("polish_voice", "staff"), "quote": ("quotations", "manager"), "gym": ("training_gym", "staff"),
+              "keyperson": ("key_person", "owner")}
 
 
 @router.post("/voice/transcribe")
 async def transcribe_voice(request: Request, ctx: Ctx = Depends(get_ctx)):
     """A voice note (multipart field "file", audio, up to 10 MB) → its transcript. Uses one AI run, refunded on failure.
-    ?for= says what it is for (sop, meeting, onboarding, polish, quote, gym), which decides the plan and role needed."""
+    ?for= says what it is for (sop, meeting, onboarding, polish, quote, gym, keyperson), which decides the plan and role needed."""
     use = request.query_params.get("for") or "sop"
     if use not in VOICE_USES:
         raise HTTPException(400, "Unknown voice note use")

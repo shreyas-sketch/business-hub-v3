@@ -60,6 +60,12 @@ async def on_new_lead(owner: dict, business: dict, site: dict | None, lead: dict
         if not no_auto_contact and not lead_response and plans.has(owner, "whatsapp_ai") and await jobs.is_on_for(owner, "instant_reply"):
             from .growth import instant_reply
             patch["instant_reply"] = await instant_reply(owner, business, lead)
+        # the one-day event: an attendee with no number of their own answering is answered for from the shared one
+        if not no_auto_contact and not lead_response and (patch.get("instant_reply") or {}).get("via") in (None, "not-connected", "no-template"):
+            from ..shared_reply import reply as shared
+            got = await shared(owner, business, lead)
+            if got:
+                patch["instant_reply"] = got
     except Exception:
         log.exception("instant reply failed for lead %s", lead.get("_id"))
     try:

@@ -81,6 +81,9 @@ async def reply(owner: dict, conn: dict, thread_id: str) -> dict:
         return {"replied": False, "why": "person"}
     if not on_for(owner, "wa_sales", await get_settings(ws, "wa_sales")):
         return {"replied": False, "why": "off"}
+    from .shared_reply import answered_for_another
+    if await answered_for_another(ws, t):     # they wrote to another business, answered from this number at the event
+        return {"replied": False, "why": "another-business"}
     day_start = now().astimezone(IST).replace(hour=0, minute=0, second=0, microsecond=0)
     if await db().wa_messages.count_documents({"thread_id": thread_id, "dir": "out", "by": "ai", "at": {"$gte": day_start}}) >= settings.ai_replies_per_chat_per_day:
         return {"replied": False, "why": "cap"}

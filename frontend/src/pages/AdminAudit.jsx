@@ -4,8 +4,8 @@ import { Busy, Field, FormError, Sheet, Stat, Switch, useHub, useLoad } from "..
 import { Loading, Pill } from "../v2.jsx";
 import "./audit.css";
 
-/* Admin → Engine Audit: the statements owners tick, the typical hours a week each gap counts (and what they go on), how much of a gap's cost becomes
-   "growth unlocked" (and of its hours, "hours back"), the cap, and switching an item off. Every change is logged. */
+/* Admin → Engine Audit: the statements owners tick, each gap's weight (which to fix first; owners never see it), how much of a gap's cost becomes
+   "growth unlocked" the cap, and switching an item off. Every change is logged. */
 
 const pct = (r) => Math.round((r ?? 0) * 100);
 
@@ -36,17 +36,13 @@ function ItemEditor({ it, onSaved }) {
       <Field label="Accomplishment statement"><input className="input" value={f.statement} onChange={set("statement")} maxLength={160} /></Field>
       <div className="aa-grid">
         <Field label="Hint under “costing you a month?”"><input className="input" value={f.hint_cost} onChange={set("hint_cost")} maxLength={200} /></Field>
-        <Field label="What the hours go on (shown on Missing)"><input className="input" value={f.hint_hours} onChange={set("hint_hours")} maxLength={200} /></Field>
       </div>
       <div className="aa-rates">
-        <Field label="Typical hours a week a gap counts" hint={`Default ${it.default.est_hours}`}>
+        <Field label="Weight (a higher one is fixed first)" hint={`Default ${it.default.est_hours}`}>
           <input className="input" inputMode="decimal" value={f.est_hours} onChange={set("est_hours")} />
         </Field>
         <Field label="Growth unlocked (% of the cost)" hint={`Default ${pct(it.default.rate)}%`}>
           <input className="input" inputMode="numeric" value={f.rate} onChange={set("rate")} />
-        </Field>
-        <Field label="Hours back (% of the hours)" hint={`Default ${pct(it.default.hours_rate)}%`}>
-          <input className="input" inputMode="numeric" value={f.hours_rate} onChange={set("hours_rate")} />
         </Field>
       </div>
       <FormError msg={err} />
@@ -71,7 +67,7 @@ export default function AdminAudit() {
   const saveCap = async () => { setView(await api("/admin/audit/settings", { method: "PUT", body: { cap_pct: Number(capValue) } })); toast("Saved"); };
   return (
     <Sheet {...head} title={<>The <em>Engine Audit</em>.</>}
-      sub="What owners tick on Day 1: one statement per engine feature. For a gap they give a rough ₹ cost a month and hours a week; growth unlocked and hours back are those × the rates below. Every figure says “Estimated from your own numbers.” It uses 0 tokens.">
+      sub="What owners tick: one statement per engine feature. A gap shows which result it hurts (by its engine) and what fixes it. No hours are shown to owners; the weight only decides which gaps come first. It uses 0 tokens.">
       <div className="statgrid">
         <Stat label="Audits taken" value={d.stats.audits} />
         <Stat label="Owners" value={d.stats.owners} />

@@ -98,7 +98,7 @@ function Form() {
   if (!form) return <Frame><section className="panel d1-sheet"><p className="muted">Loading…</p></section></Frame>;
   if (!form.valid || !form.open) return <Closed form={form} />;
   if (!me) return <AccountStep form={form} onDone={refresh} />;
-  const asks = me.user?.role === "owner" && !me.workspace?.is_team && !me.viewing && !me.signup_form?.done;
+  const asks = me.user?.role === "owner" && !me.workspace?.is_team && !me.viewing && !me.signup_form?.done && !me.signup_form?.skipped;
   if (asks && !answered) return <div className="ev-signup"><SignupForm onDone={() => setAnswered(true)} doneButton="Build my pack" /></div>;
   if (mine === undefined) return <Frame><section className="panel d1-sheet"><p className="muted">Loading…</p></section></Frame>;
   if (mine?.event === form.event && !again) return <WelcomeBack form={form} mine={mine} onAgain={() => setAgain(true)} />;

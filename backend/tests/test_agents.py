@@ -85,7 +85,7 @@ async def test_hub_number_only_alerts_the_owner_and_growth_replies_from_the_owne
     thread = await db().wa_threads.find_one({"ws": guid, "phone": "919834000112"})
     assert thread and thread["last_dir"] == "out"   # the chat starts in WhatsApp chats
     again = await inquiry(client, gsite, "Neha Joshi", "98340 00112", "Following up")
-    assert again["instant_reply"]["via"] == "skipped-repeat"
+    assert again["instant_reply"]["sent"]                       # a customer who writes again is answered again
     await quiet(g, "instant_reply")
     off = await inquiry(client, gsite, "Kiran Shah", "98340 00113", "Bed")
     assert "instant_reply" not in off

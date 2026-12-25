@@ -22,7 +22,7 @@ async def test_a_new_owner_answers_the_15_questions_first(client):
     assert len(QUESTIONS) == 15
     c = await new_owner("9800700002")
     me = (await c.get("/api/me")).json()
-    assert me["signup_form"] == {"done": False, "required": True}
+    assert me["signup_form"] == {"done": False, "required": True, "skipped": False}
     form = (await c.get("/api/signup-form")).json()
     assert form["intro"]["title"] == "Tell us about your business" and len(form["sections"]) == 3 and not form["done"]
     # a skipped question, a made-up option, and question 13 with one pick are all refused
@@ -33,14 +33,14 @@ async def test_a_new_owner_answers_the_15_questions_first(client):
     assert r.status_code == 400 and r.json()["detail"]["message"] == "Please pick exactly two."
     r = await c.post("/api/signup-form", json={"answers": ANSWERS})
     assert r.status_code == 200 and r.json()["closing"]["title"] == "Thank you. Your answers are in."
-    assert (await c.get("/api/me")).json()["signup_form"] == {"done": True, "required": False}
+    assert (await c.get("/api/me")).json()["signup_form"] == {"done": True, "required": False, "skipped": False}
     assert (await c.get("/api/signup-form")).json()["answers"]["q13"] == ANSWERS["q13"]
 
 
 async def test_owners_from_before_the_form_are_not_stopped(client):
     c = await new_owner("9800700003")
     await db().users.update_one({"_id": await _uid(c)}, {"$set": {"created_at": datetime(2026, 1, 5, tzinfo=timezone.utc)}})
-    assert (await c.get("/api/me")).json()["signup_form"] == {"done": False, "required": False}
+    assert (await c.get("/api/me")).json()["signup_form"] == {"done": False, "required": False, "skipped": False}
 
 
 async def test_the_coach_downloads_the_answers_as_a_pdf(client):

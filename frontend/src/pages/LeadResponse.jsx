@@ -10,7 +10,7 @@ import "./agents22.css";
 
 const HEAD = { kicker: "AI team · Lead Response", id: "AG-04", pillar: "AI team" };
 const REASON = { "not-connected": "WhatsApp number not connected", "no-template": "template not set", "no-phone": "no mobile number",
-  "email-not-verified": "email sender not verified", "skipped-repeat": "already replied to that number today",
+  "email-not-verified": "email sender not verified", "skipped-repeat": "the same message sent twice", "skipped-number": "too many replies to that number today",
   "skipped-cap": "daily limit reached", "owner-whatsapp": "WhatsApp didn't accept it" };
 const secs = (s) => (s == null ? "—" : s < 1 ? "under 1 sec" : s < 60 ? `${Math.round(s)} sec` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} sec`);
 

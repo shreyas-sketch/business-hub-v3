@@ -2,6 +2,7 @@
 Growth Mentorship automations: the instant reply and the AI Telecaller on the owner's own accounts, re-calling old leads,
 the Monday CEO report and the monthly AI results. Also the numbers behind Control Room and AI results.
 """
+import hashlib
 from datetime import datetime, timedelta, timezone
 
 from .. import connections, integrations, plans
@@ -12,10 +13,12 @@ from ..services import new_id, notify
 from ..text import greeting_name
 from . import catalog
 from .catalog import Skip
-from .jobs import claim, is_on, record, release, schedule
+from .jobs import claim_again, is_on, record, release, schedule
 from .runners import inr, plural
 
-INSTANT_PER_DAY = 200   # instant replies per owner per day: protects the owner's WhatsApp number
+INSTANT_PER_DAY = 1000  # first replies per owner per day: protects the owner's WhatsApp number
+PER_NUMBER_PER_DAY = 20 # first replies one customer number can get from one business in a day: nobody can use the form to pester a number
+DOUBLE_TAP = timedelta(seconds=20)   # the same message from the same number this soon is one inquiry sent twice, answered once
 
 # Minutes a person would have spent, for "hours saved"
 MINUTES = {"posts": 30, "reply": 5, "answer": 10, "polish": 10, "brand": 30, "site": 120, "calendar": 120, "week": 40, "report": 30,
@@ -26,7 +29,7 @@ MINUTES = {"posts": 30, "reply": 5, "answer": 10, "polish": 10, "brand": 30, "si
 # ───────────────────────── instant reply on the owner's number ─────────────────────────
 async def instant_reply(owner: dict, business: dict, lead: dict) -> dict:
     """The first message to a new website lead from the owner's own WhatsApp number (an approved template: the customer
-    asked through the website, so the chat starts on WhatsApp). Once a day per number; a daily ceiling per owner."""
+    asked through the website, so the chat starts on WhatsApp). Every inquiry gets one; a daily ceiling per number and per owner."""
     from .approvals import owner_whatsapp, record_out
     ws = owner["_id"]
     conn = await owner_whatsapp(ws, owner)
@@ -38,8 +41,8 @@ async def instant_reply(owner: dict, business: dict, lead: dict) -> dict:
     held = await first_reply_held(ws, lead)
     if held:
         return {"sent": False, "via": held}
-    key = first_reply_key(ws, to)
-    if not await claim(key):           # a double submit a moment ago is already being answered
+    key = first_reply_key(ws, to, lead)
+    if not await claim_again(key, DOUBLE_TAP):           # a double submit a moment ago is already being answered
         return {"sent": False, "via": "skipped-repeat"}
     name = greeting_name(lead.get("name", "")) or "there"
     res = await integrations.wa_template(ws, conn, to, conn["tpl_instant"], [name, business.get("name") or "us"], lead.get("name", ""), "instant")
@@ -54,19 +57,20 @@ async def instant_reply(owner: dict, business: dict, lead: dict) -> dict:
     return {"sent": bool(res.get("sent")), "via": res.get("via"), "at": now()}
 
 
-def first_reply_key(ws: str, digits: str) -> str:
-    """One first reply per customer number per India day, claimed BEFORE sending: a lead's own record of the reply is saved only
-    after the hook returns, so two quick submits from the same number would otherwise both get one."""
-    return f"first-reply:{ws}:{digits}:{now().astimezone(IST).strftime('%Y-%m-%d')}"
+def first_reply_key(ws: str, digits: str, lead: dict) -> str:
+    """One first reply per tap of Send, claimed BEFORE sending: a lead's own record of the reply is saved only after the hook
+    returns, so a double tap (the same message from the same number) would otherwise get two."""
+    said = hashlib.sha256((lead.get("message") or "").strip().lower().encode()).hexdigest()[:12]
+    return f"first-reply:{ws}:{digits}:{said}"
 
 
 async def first_reply_held(ws: str, lead: dict) -> str | None:
-    """The rules for any first reply from the owner's number (the instant reply and Lead Response's): once a day per customer
-    number, and a daily ceiling per owner. Lead Response's sent replies are kept on lead.instant_reply too, so both count."""
+    """The rules for any first reply (the instant reply and Lead Response's): a customer who writes again is answered again, up
+    to a daily ceiling per number and per owner. Lead Response's sent replies are kept on lead.instant_reply too, so both count."""
     day_ago = now() - timedelta(days=1)
-    if await db().leads.find_one({"owner_id": ws, "phone": lead["phone"], "_id": {"$ne": lead["_id"]}, "instant_reply.sent": True,
-                                  "created_at": {"$gt": day_ago}}, {"_id": 1}):
-        return "skipped-repeat"
+    if await db().leads.count_documents({"owner_id": ws, "phone": lead["phone"], "_id": {"$ne": lead["_id"]}, "instant_reply.sent": True,
+                                         "created_at": {"$gt": day_ago}}) >= PER_NUMBER_PER_DAY:
+        return "skipped-number"
     if await db().leads.count_documents({"owner_id": ws, "instant_reply.sent": True, "created_at": {"$gt": day_ago}}) >= INSTANT_PER_DAY:
         return "skipped-cap"
     return None
@@ -75,7 +79,8 @@ async def first_reply_held(ws: str, lead: dict) -> str | None:
 # ───────────────────────── Lead Response (v2.2): the first reply with a booking ─────────────────────────
 LR_REASONS = {"not-connected": "your WhatsApp number isn't connected", "no-template": "the “first reply with a booking” template isn't set",
               "no-phone": "the inquiry has no mobile number", "email-not-verified": "the email's sender couldn't be confirmed",
-              "skipped-repeat": "this number already got a first reply today", "skipped-cap": "today's limit of first replies was reached",
+              "skipped-repeat": "the same message came twice, and the first was answered",
+              "skipped-number": "this number already got many first replies today", "skipped-cap": "today's limit of first replies was reached",
               "owner-whatsapp": "WhatsApp didn't accept it"}
 
 
@@ -91,8 +96,8 @@ async def lead_response_reply(owner: dict, business: dict, lead: dict, st: dict)
            else "email-not-verified" if lead.get("source") == "email" and not lead.get("sender_verified") else None)
     why = why or await first_reply_held(ws, lead)
     to = integrations.digits(lead.get("phone", ""))
-    key = first_reply_key(ws, to)
-    if not why and not await claim(key):      # a double submit a moment ago is already being answered
+    key = first_reply_key(ws, to, lead)
+    if not why and not await claim_again(key, DOUBLE_TAP):      # a double submit a moment ago is already being answered
         why = "skipped-repeat"
     who = lead.get("name") or "a new lead"
     if why:
@@ -120,7 +125,7 @@ async def lead_response_reply(owner: dict, business: dict, lead: dict, st: dict)
         await lr.tell_owner(ws, f"Lead Response couldn't reply to {who}: {sent.get('error')}")
     await lr.log(ws, lead, res, st)
     out = {"lead_response": res}
-    if res["sent"]:   # the first reply went: the instant-reply rules (once a day per number, the daily cap) and AI results count it
+    if res["sent"]:   # the first reply went: the instant-reply rules (the daily ceilings) and AI results count it
         out["instant_reply"] = {"sent": True, "via": res["via"], "at": at, "by": "lead_response"}
     return out
 

@@ -202,7 +202,7 @@ const RENDER = {
   audit: (d) => (
     <>
       <div className="db-pair"><span className="db-big">{d.in_place} of {d.total}</span><span className="small muted">in place</span></div>
-      <KV rows={[["Gaps cost", <><Money v={d.cost_month} /> a month</>], ["Hours lost", `${num(d.hours_week)} a week`]]} />
+      <KV rows={[...(d.cost_month ? [["Gaps cost", <><Money v={d.cost_month} /> a month</>]] : []), ...(d.results || []).map((r) => [r.label, r.gaps ? `${r.gaps} gap${r.gaps === 1 ? "" : "s"}` : "No gaps"])]} />
       {d.top_gap && <span className="small muted">Fix first: {d.top_gap.statement}</span>}
     </>
   ),

@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 from .. import event as ev, fetch, knowledge, plans
 from ..config import settings
 from ..db import IST, db, now
-from ..security import client_ip, current_user, normalise_phone, optional_user, rate_limit, require_admin
+from ..security import client_ip, current_user, normalise_phone, optional_user, rate_limit, require_admin, require_superadmin
 from ..services import notify, track
 from .auth import VerifyIn, login_with_code, send_login_code
 
@@ -326,6 +326,30 @@ class EventIn(BaseModel):
     # v2.3: AI tokens and social media images each attendee gets for the event (None keeps what's set)
     tokens: int | None = Field(default=None, ge=1, le=10_000)
     images: int | None = Field(default=None, ge=0, le=1_000)
+
+
+# ── the automatic reply for everyone in the room (shared_reply.py). Before "/{code}", which would take the word as a code ──
+class SharedReplyIn(BaseModel):
+    on: bool
+    phone: str = Field(default="", max_length=24)       # the account whose connected number sends the replies
+
+
+@admin.get("/shared-reply")
+async def get_shared_reply():
+    from .. import shared_reply
+    return await shared_reply.view()
+
+
+@admin.put("/shared-reply")
+async def set_shared_reply(body: SharedReplyIn, user: dict = Depends(require_superadmin)):
+    from .. import shared_reply
+    owner = await db().users.find_one({"phone": normalise_phone(body.phone)}, {"_id": 1}) if body.phone.strip() else None
+    if body.phone.strip() and not owner:
+        raise HTTPException(404, "No OwnerDesk account has that number.")
+    why = await shared_reply.save(body.on, (owner or {}).get("_id"), user["_id"])
+    if why:
+        raise HTTPException(400, why)
+    return await shared_reply.view()
 
 
 @admin.put("/{code}")

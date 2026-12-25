@@ -488,7 +488,8 @@ async def me(request: Request, user: dict = Depends(current_user)):
         "runs": await runs_status(owner),
         "features": {k: plans.has(owner, k) for k in plans.FEATURES},
         "feature_tiers": {k: v[0] for k, v in plans.FEATURES.items()},
-        "feature_info": {k: {"label": m["label"], "what": m["what"], "on": m["on"]} for k, m in plans.META.items()},
+        "feature_info": {k: {"label": m["label"], "what": m["what"], "on": m["on"]} for k, m in plans.META.items()}
+        | {x["key"]: {"label": x["label"], "what": x["what"], "on": plans.META[k]["on"]} for k, extra in plans.WITH_PAGE.items() for x in extra},
         "menu": plans.menu_for(owner, role),
         "tiers": {t: {"name": p["name"], "short": p["short"], "price_minor": p["price_minor"], "period": p["period"]} for t, p in plans.PLANS.items()},
         "sites_domain": settings.sites_domain or None,

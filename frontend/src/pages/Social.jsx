@@ -6,7 +6,7 @@ import { Loading, Pill } from "../v2.jsx";
 import "./social.css";
 
 /* Social media (v2.3, Brand engine): posts ready to post — an image drawn in the brand kit's colours and fonts, and a caption.
-   The first visit makes 7 posts from what the hub already knows (no AI token). Images are counted per calendar month:
+   The first visit makes 7 posts (14 on an access code) from what the hub already knows (no AI token). Images are counted per calendar month:
    7 on the free plan and for event accounts, 30 for Membership. Downloading an image already made never counts again. */
 
 function Counter({ im, isOwner }) {
@@ -19,7 +19,7 @@ function Counter({ im, isOwner }) {
       </div>
       <div className="sm-count"><b>{im.left}</b><span className="muted">of {im.limit} images left</span></div>
       <div className="meter" aria-hidden="true"><i style={{ width: `${pctLeft}%` }} /></div>
-      {!im.paid && (
+      {!im.paid && im.limit < 30 && (
         <span className="small muted">
           {im.event ? "Event accounts" : "The free plan"} get{im.event ? "" : "s"} {im.limit} images. OwnerDesk Membership gives you 30 a month.
           {isOwner && <> <Link to="/plans">See Membership</Link></>}

@@ -37,6 +37,14 @@ async def claim(key: str, at: datetime | None = None) -> bool:
         return False
 
 
+async def claim_again(key: str, gap: timedelta) -> bool:
+    """Like claim, but the same key can be taken again once `gap` has passed: stops a double tap, not a second try."""
+    at = now()
+    if await claim(key, at):
+        return True
+    return bool(await db().job_claims.find_one_and_update({"_id": key, "at": {"$lt": at - gap}}, {"$set": {"at": at}}))
+
+
 async def release(key: str) -> None:
     await db().job_claims.delete_one({"_id": key})
 

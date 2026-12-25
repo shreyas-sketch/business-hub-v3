@@ -43,7 +43,7 @@ async def test_the_setup_gives_the_engine_menu_with_only_the_agreed_features(cli
     by_group = {g["group"]: [i["label"] for i in g["items"]] for g in me["menu"]}
     assert by_group["Start"] == ["Knowledge Hub", "Engine Audit"]
     assert by_group["Lead engine"] == ["Website", "Lead magnet"]
-    assert by_group["Sales engine"] == ["Revenue Multiplier", "Ways to get more leads", "Invoicing", "Win-Back"]
+    assert by_group["Sales engine"] == ["Revenue Multiplier", "Live profit activity", "Ways to get more leads", "Invoicing", "Win-Back"]
     assert by_group["Conversion engine"] == ["Inquiries", "CRM", "Pipeline & Opportunities", "Lead Response", "WhatsApp chats"]
     assert by_group["Operations engine"] == ["Dashboard", "Payment follow-up", "Compliance calendar", "GST set-aside", "SOP Writer"]
     assert by_group["Brand engine"] == ["Brand kit", "Social media", "Content & company research"]
