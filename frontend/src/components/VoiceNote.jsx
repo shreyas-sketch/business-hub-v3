@@ -26,9 +26,11 @@ const USES = { sop: ["voice_sop", "manager", "Turn a voice note into an SOP", "E
   onboarding: ["business_brain", "owner", "Fill the Business Brain by voice", "Tell us about your business in any language."],
   polish: ["polish_voice", "staff", "Speak in any language, get polished English", "Say it in Hindi, Hinglish, Gujarati, Marathi or English."],
   quote: ["quotations", "manager", "Draft a quotation by voice", "Say the customer's name and each item with quantity and rate."],
-  gym: ["training_gym", "staff", "Practise out loud", "Say your reply the way you would to the customer."] };
+  gym: ["training_gym", "staff", "Practise out loud", "Say your reply the way you would to the customer."],
+  keyperson: ["key_person", "owner", "Answer by voice", "Say your answer in any language."] };
 
-export default function VoiceNote({ onText, purpose = "sop", hint }) {
+/** `compact`: one small button under a text box, for a page with several answers to fill. */
+export default function VoiceNote({ onText, purpose = "sop", hint, compact = false }) {
   const { me, refresh } = useHub() || {};
   const [state, setState] = useState("idle"); // idle | recording | sending
   const [elapsed, setElapsed] = useState(0);
@@ -136,6 +138,17 @@ export default function VoiceNote({ onText, purpose = "sop", hint }) {
   };
 
   const busy = state !== "idle";
+  if (compact) {
+    return (
+      <div className="row">
+        {state === "recording"
+          ? <button type="button" className="btn sm primary ai" onClick={stop}>Stop and use this</button>
+          : <button type="button" className="btn sm ai" disabled={busy} onClick={start}>{state === "sending" ? "Writing it down…" : "Speak your answer"}</button>}
+        {state === "recording" && <span className="row small" aria-live="polite"><span className="rec-dot" aria-hidden="true" /> {clock(elapsed)}</span>}
+        {error && <span className="small" role="alert">{error}</span>}
+      </div>
+    );
+  }
   return (
     <div className="voice">
       <div className="row between">

@@ -93,6 +93,8 @@ async def generate(ctx: Ctx = Depends(write_ctx)):
                                                        "$unset": {"edited": ""}}, upsert=True)
     await _write_voice(ctx.ws, messages)
     await track("brand_kit", ctx.ws)
+    from .socialmedia import prepare_starter
+    prepare_starter(ctx.owner, ctx.actor)      # the event's 14 posts, in the colours and words just written
     return await get_kit(ctx)
 
 

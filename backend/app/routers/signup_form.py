@@ -7,9 +7,11 @@ The wording is the on-screen wording approved by Akshat ("OwnerDesk Sign-up Form
 
 Owner:  GET  /api/signup-form          the questions, their answers so far, whether it's done
         POST /api/signup-form          {answers}  every question answered; question 13 exactly two picks
+        POST /api/signup-form/skip     {answers}  finish later: the answers so far are kept, and the hub opens without them
 Coach:  GET  /api/coach/clients/{id}/signup-form       the answers (coach.py)
         GET  /api/coach/clients/{id}/signup-form.pdf   the answers as a PDF
 
+signup_form_drafts {_id: ws, answers (any of them), at}   skipped for now; gone once the form is sent
 signup_forms {_id: ws, answers {q1..q15}, at, by}   (forms sent before q14 and q15 existed show them as "Not answered")
 """
 from datetime import datetime, timezone
@@ -94,12 +96,13 @@ async def answers_of(ws: str) -> dict | None:
 async def state(owner: dict, role: str, level: str | None, viewing) -> dict:
     """For /api/me: whether this owner still has to fill in the form (new owners only; never their team, coaches or admins)."""
     if role != "owner" or level or viewing:
-        return {"done": False, "required": False}
+        return {"done": False, "required": False, "skipped": False}
     done = bool(await db().signup_forms.find_one({"_id": owner["_id"]}, {"_id": 1}))
     created = owner.get("created_at")
     if created and created.tzinfo is None:
         created = created.replace(tzinfo=timezone.utc)
-    return {"done": done, "required": not done and bool(created and created >= REQUIRED_FROM)}
+    skipped = not done and bool(await db().signup_form_drafts.find_one({"_id": owner["_id"]}, {"_id": 1}))
+    return {"done": done, "required": not done and not skipped and bool(created and created >= REQUIRED_FROM), "skipped": skipped}
 
 
 def _questions_view() -> dict:
@@ -117,7 +120,8 @@ async def _owner_only(user: dict) -> dict:
 async def get_form(user: dict = Depends(current_user)):
     await _owner_only(user)
     d = await answers_of(user["_id"]) or {}
-    return {**_questions_view(), "answers": d.get("answers") or {}, "done": bool(d), "at": d["at"].isoformat() if d.get("at") else None}
+    draft = {} if d else await db().signup_form_drafts.find_one({"_id": user["_id"]}) or {}
+    return {**_questions_view(), "answers": (d or draft).get("answers") or {}, "done": bool(d), "at": d["at"].isoformat() if d.get("at") else None}
 
 
 class FormIn(BaseModel):
@@ -129,11 +133,39 @@ async def save_form(body: FormIn, user: dict = Depends(current_user)):
     await _owner_only(user)
     answers = clean(body.answers)
     await db().signup_forms.replace_one({"_id": user["_id"]}, {"_id": user["_id"], "answers": answers, "at": now(), "by": user["_id"]}, upsert=True)
+    await db().signup_form_drafts.delete_one({"_id": user["_id"]})
     from ..services import track
     await track("signup_form_done", user["_id"])
     from .. import blueprint
     blueprint.after_submit(user["_id"])   # the Business Blueprint is written in the background, ready for the coach
     return {"done": True, "closing": CLOSING}
+
+
+def clean_draft(answers: dict) -> dict:
+    """The usable answers of a form that isn't finished; anything else is dropped, never refused."""
+    out = {}
+    for q in QUESTIONS:
+        a = answers.get(q["id"])
+        if q["kind"] == "text":
+            a = " ".join(a.split())[:300] if isinstance(a, str) else ""
+        elif q["kind"] == "two":
+            a = [p for p in dict.fromkeys(x for x in a if isinstance(x, str)) if p in q["options"]][:2] if isinstance(a, list) else []
+        elif not isinstance(a, str) or a not in q["options"]:
+            a = ""
+        if a:
+            out[q["id"]] = a
+    return out
+
+
+@router.post("/signup-form/skip")
+async def skip_form(body: FormIn, user: dict = Depends(current_user)):
+    """Finish later: the event's sign-up goes on without the questions. A form already sent stays as it is."""
+    await _owner_only(user)
+    if not await answers_of(user["_id"]):
+        await db().signup_form_drafts.replace_one({"_id": user["_id"]}, {"_id": user["_id"], "answers": clean_draft(body.answers), "at": now()}, upsert=True)
+        from ..services import track
+        await track("signup_form_skipped", user["_id"])
+    return {"skipped": True}
 
 
 # ───────────────────────── for the coach: the answers, and the PDF ─────────────────────────

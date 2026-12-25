@@ -44,7 +44,7 @@ function WelcomeSwitch() {
 function AccessCodes() {
   const { toast } = useHub();
   const [codes, reload] = useLoad("/admin/access-codes");
-  const blank = { code: "", ends_at: "", max_uses: 300, tokens: 50, images: 7 };
+  const blank = { code: "", ends_at: "", max_uses: 300, tokens: 50, images: 30 };
   const [f, setF] = useState(blank);
   const [err, setErr] = useState("");
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -59,6 +59,8 @@ function AccessCodes() {
             <span><b className="mono">{c.code}</b> <Pill kind={c.on && !c.ended ? "on" : "off"}>{c.ended ? "Ended" : c.on ? "On" : "Off"}</Pill>{" "}
               <span className="small muted">{c.uses} of {c.max_uses} used · {c.tokens} AI tokens and {c.images} images each</span></span>
             <span className="row" style={{ gap: 6 }}>
+              <label className="small muted">Images each <input key={c.images} className="input" type="number" min="1" max="100" style={{ width: 80 }} defaultValue={c.images}
+                onBlur={(e) => { const v = Number(e.target.value); if (v && v !== c.images) change(c, { images: v }, "Images changed for everyone who used this code.").catch((x) => { toast(x.message, "err"); reload(); }); }} /></label>
               <label className="small muted">Ends (India time) <input key={c.ends_local} className="input" type="datetime-local" style={{ width: "auto" }} defaultValue={c.ends_local}
                 onBlur={(e) => { const v = e.target.value; if (v && v !== c.ends_local) change(c, { ends_at: v }, "End time changed for everyone who used this code.").catch((x) => { toast(x.message, "err"); reload(); }); }} /></label>
               {!c.ended && <Busy className="btn sm ghost" run={() => change(c, { on: !c.on }, c.on ? "No one new can use this code. People already in keep their time." : "The code works again.")}>{c.on ? "Switch off" : "Switch on"}</Busy>}

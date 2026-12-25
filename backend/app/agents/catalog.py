@@ -205,7 +205,7 @@ register("customer_desk", {
 register("instant_reply", {
     "name": "Instant reply", "feature": "whatsapp_ai", "trigger": "lead", "customer_facing": True,
     "what": "Replies to every website inquiry at once from your own WhatsApp number, so the chat starts there.",
-    "when": "The moment a customer sends an inquiry (once a day per number)"})
+    "when": "The moment a customer sends an inquiry, every time"})
 register("wa_sales", {
     "name": "WhatsApp replies", "feature": "whatsapp_ai", "trigger": "lead", "customer_facing": True, "info_only": True,
     "what": "Answers every WhatsApp message on your number, 24×7, and hands hot or unhappy customers to a person.",

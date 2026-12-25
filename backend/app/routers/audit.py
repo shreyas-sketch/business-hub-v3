@@ -51,7 +51,8 @@ def _answers(body: AuditIn) -> dict:
 def _view(doc: dict | None) -> dict | None:
     if not doc:
         return None
-    return {"id": doc["_id"], "completed_at": doc["completed_at"].isoformat(), "answers": doc["answers"], "engines": doc["engines"],
+    return {"id": doc["_id"], "completed_at": doc["completed_at"].isoformat(), "results": ea.result_rows(doc["answers"]),
+            "answers": [{**r, "result": ea.result_of(r["engine"])} for r in doc["answers"]], "engines": doc["engines"],
             "totals": doc["totals"], "top_gaps": doc.get("top_gaps", []), "revenue": doc.get("revenue") or {},
             "change": doc.get("change"), "note": ea.NOTE}
 
@@ -77,7 +78,7 @@ async def get_audit(ctx: Ctx = Depends(feature("engine_audit", "owner"))):
             "history": [{"id": h["_id"], "completed_at": h["completed_at"].isoformat(), "in_place": h["totals"]["in_place"],
                          "total": h["totals"]["total"], "cost_month": h["totals"]["cost_month"], "growth_month": h["totals"]["growth_month"],
                          "hours_week": h["totals"]["hours_week"], "hours_back_week": h["totals"]["hours_back_week"]} for h in history],
-            "note": ea.NOTE, "hours_note": ea.HOURS_NOTE, "cap_note": ea.CAP_NOTE}
+            "note": ea.NOTE, "cap_note": ea.CAP_NOTE}
 
 
 @router.put("/draft")

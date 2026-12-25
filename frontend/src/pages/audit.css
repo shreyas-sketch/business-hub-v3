@@ -32,7 +32,7 @@
   border: 1px solid var(--gold-deep); border-radius: var(--radius-card); padding: 12px 14px; display: grid; gap: 8px;
   box-shadow: 0 -10px 40px rgba(0,0,0,.45);
 }
-.au-tot-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.au-tot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
 .au-tot-grid > div { display: grid; gap: 2px; min-width: 0; }
 .au-tot-grid .label { font-size: 13px; }
 .au-tot-grid b { font: 800 20px/1.15 var(--head); overflow-wrap: anywhere; }

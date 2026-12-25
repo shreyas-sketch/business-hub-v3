@@ -5,7 +5,7 @@ generation) and a caption.
 - Images a calendar month (India time): plans.monthly_images(owner) — 7 on the free plan and for event accounts, 30 for
   paying members. A counter shows what's left; at the limit, making another image is stopped with a plain message (and, for
   free and event accounts, the way to Membership). Downloading an image already made never counts again.
-- The first time the page opens, 7 posts are made from what the hub already knows — the brand kit, the Knowledge Hub, their
+- The first time the page opens, 7 posts (14 for an owner on an access code: two weeks of posting) are made from what the hub already knows — the brand kit, the Knowledge Hub, their
   offers and prices exactly as written, an upcoming festival — with no AI token, and their images are drawn while images are
   left. (Day 3 of the event: the week's posts are already there.)
 - "Write 7 new posts" is one AI token: a week of captions and image text from the Knowledge Hub, their website and brand kit.
@@ -16,7 +16,7 @@ generation) and a caption.
 sm_posts {_id, owner_id, month, n, source starter|ai, template social_square|offer|festival, fields {..}, caption, created_at,
           image_file_id, image_at}
 sm_usage {_id: "{ws}:{YYYY-MM}", owner_id, month, used}       images drawn this month
-sm_state {_id: ws, starter_at}                                the 7 starter posts were made (once)
+sm_state {_id: ws, starter_at, starter_n}                     the starter posts were made (once), and how many were asked for
 """
 import asyncio
 import logging
@@ -45,6 +45,11 @@ read_ctx = feature("social_media")
 write_ctx = feature("social_media", "manager")
 TEMPLATES = ("social_square", "offer", "festival")
 STARTER = 7
+STARTER_CODE = 14       # while an access code opens the hub (the one-day event)
+
+
+def starter_count(owner: dict) -> int:
+    return STARTER_CODE if plans.code_trial(owner) else STARTER
 
 
 def month_now() -> str:
@@ -110,7 +115,7 @@ async def make_image(owner: dict, post: dict) -> dict:
     return {**post, "image_file_id": f["_id"], "image_at": now()}
 
 
-# ───────────────────────── the 7 starter posts (no AI) ─────────────────────────
+# ───────────────────────── the starter posts (no AI) ─────────────────────────
 def _lines(text: str) -> list[str]:
     return [x.strip(" •-–") for x in re.split(r"[\n;]+", str(text or "")) if x.strip(" •-–")]
 
@@ -135,8 +140,8 @@ def _lower_first(x: str) -> str:
     return x[0].lower() + x[1:] if len(x) > 1 and x[0].isupper() and x[1].islower() else x
 
 
-def starter_posts(p: dict, msgs: dict, site_content: dict, today: date) -> list[dict]:
-    """7 posts from the owner's own words only: the brand message, their offers (prices exactly as written), why customers
+def starter_posts(p: dict, msgs: dict, site_content: dict, today: date, count: int = STARTER) -> list[dict]:
+    """`count` posts from the owner's own words only: the brand message, their offers (prices exactly as written), why customers
     choose them, who they help, their proof, an upcoming festival, and their hooks. Nothing invented."""
     core, web, mk, so = (msgs.get(k) or {} for k in ("core", "website", "marketing", "social"))
     name, city = p.get("name", ""), p.get("city", "")
@@ -178,29 +183,51 @@ def starter_posts(p: dict, msgs: dict, site_content: dict, today: date) -> list[
         line = mk.get("festival_line") or f"Warm wishes from all of us at {name}."
         add("festival", {"greeting": f"Happy {fest['name']}", "message": fit(line, 160)}, f"Happy {fest['name']}!\n\n{line}\n\n— {name}")
     for h in (so.get("hooks") or []) + (mk.get("ad_headlines") or []):
-        if len(out) >= STARTER:
+        if len(out) >= count:
             break
         add("social_square", {"headline": fit(h, 90), "body": short_pitch, "cta": cta}, f"{h}\n\n{pitch}")
     for st in (site_content.get("steps") or []):
-        if len(out) >= STARTER:
+        if len(out) >= count:
             break
         if isinstance(st, dict) and st.get("title"):
             add("social_square", {"headline": fit(st["title"], 90), "body": fit(st.get("text", ""), 150), "cta": cta}, f"{st['title']}\n\n{st.get('text', '')}")
     for q in (site_content.get("faq") or []):
-        if len(out) >= STARTER:
+        if len(out) >= count:
             break
         if isinstance(q, dict) and q.get("q"):
             add("social_square", {"headline": fit(q["q"], 90), "body": fit(q.get("a", ""), 150), "cta": cta}, f"{q['q']}\n\n{q.get('a', '')}")
-    # A short profile: who they are, said plainly, a few different ways. Fewer than 7 posts beats the same post repeated.
+    # A short profile: who they are, said plainly, a few different ways. Fewer posts beats the same post repeated.
     industry = p.get("industry", "")
     for headline, body, caption in ((name, fit(industry, 150), f"{name} — {industry}{', ' + city if city else ''}"),
                                     (f"{name} in {city}" if city else "", fit(industry, 150), f"Based in {city}, {name} is here for you.\n\n{industry}"),
                                     (cta, short_pitch, f"{cta}\n\n{pitch}\n\n{name}")):
-        if len(out) >= STARTER:
+        if len(out) >= count:
             break
         if headline and body:
             add("social_square", {"headline": fit(headline, 90), "body": body, "cta": cta}, caption)
-    return out[:STARTER]
+    if count > STARTER:     # two weeks: plain lines any business can post, with nothing claimed on its behalf
+        for f in festivals.upcoming(today, 3):
+            if len(out) >= count or date.fromisoformat(f["date"]) > today + timedelta(days=45):
+                break
+            wish = f"Warm wishes from all of us at {name}."
+            add("festival", {"greeting": f"Happy {f['name']}", "message": wish}, f"Happy {f['name']}!\n\n{wish}")
+        does, place = fit(industry, 110) or short_pitch, f"{name}{', ' + city if city else ''}"
+        for headline, body, caption in (
+                ("Have a question?", f"Ask {name}. Send us a message.", f"Have a question? Send us a message and ask.\n\n{place}"),
+                ("Tell us what you need", does, f"Tell us what you need, in one message.\n\n{industry}\n\n{place}"),
+                ("Thank you to our customers", f"From all of us at {name}.", f"Thank you to every customer who chose {name}."),
+                ("Know someone who needs this?", does, f"Know someone who needs this? Share this post with them.\n\n{industry}\n\n{place}"),
+                (f"New to {name}?", does, f"New to {name}? Here is what we do.\n\n{industry}\n\n{place}"),
+                ("Save this for later", f"{place}. {does}", f"Save this post, so you can find us when you need us.\n\n{place}\n\n{industry}"),
+                ("What should we post next?", "Tell us in the comments.", f"What would you like to know about our work? Tell us in the comments.\n\n{name}"),
+                (f"Follow {name}", "For news from our business.", f"Follow {name} for news from our business.\n\n{industry}"),
+                ("Talk to us", does, f"Talk to us before you decide.\n\n{industry}\n\n{place}"),
+                ("A new week", f"From the team at {name}.", f"A new week, and a good time to start. Message {name}.\n\n{industry}"),
+                ("What we do", does, f"What we do at {name}:\n\n{industry}")):
+            if len(out) >= count:
+                break
+            add("social_square", {"headline": fit(headline, 90), "body": fit(body, 150), "cta": cta}, caption)
+    return out[:count]
 
 
 async def _insert(ws: str, posts: list[dict], source: str, actor: str) -> list[dict]:
@@ -231,21 +258,60 @@ async def _draw_while_left(owner: dict, docs: list[dict]) -> int:
 
 
 async def ensure_starter(ctx: Ctx) -> None:
-    """The first visit: 7 posts from the hub's own data, with their images (while images are left). Once per business."""
-    if await db().sm_state.find_one({"_id": ctx.ws}, {"_id": 1}):
+    """The first visit: posts from the hub's own data, with their images (while images are left). Once per business; an owner
+    whose first 7 were made before their access code asked for 14 gets the rest, once."""
+    await starter_for(ctx.owner, ctx.actor)
+
+
+async def starter_for(owner: dict, actor: str) -> None:
+    ws, count = owner["_id"], starter_count(owner)
+    before = await db().sm_state.find_one({"_id": ws})
+    if before and (before.get("starter_n") or STARTER) >= count:
         return
-    p = await db().businesses.find_one({"owner_id": ctx.ws}) or {}
+    p = await db().businesses.find_one({"owner_id": ws}) or {}
     if not p.get("name") or not p.get("industry"):
         return     # nothing to write from yet: the Knowledge Hub comes first
-    try:
-        await db().sm_state.insert_one({"_id": ctx.ws, "starter_at": now()})
-    except DuplicateKeyError:
-        return     # another tab got here first
-    kit = await _kit(ctx.ws)
-    site = await db().sites.find_one({"owner_id": ctx.ws}, {"content": 1}) or {}
-    docs = await _insert(ctx.ws, starter_posts(p, kit.get("messages") or {}, site.get("content") or {}, rhythm.today_ist()), "starter", ctx.actor)
-    await _draw_while_left(ctx.owner, docs)
-    await track("social_starter", ctx.ws, posts=len(docs))
+    if before:
+        took = await db().sm_state.update_one({"_id": ws, "starter_n": before.get("starter_n")}, {"$set": {"starter_n": count}})
+        if not took.modified_count:
+            return     # another tab got here first
+    else:
+        try:
+            await db().sm_state.insert_one({"_id": ws, "starter_at": now(), "starter_n": count})
+        except DuplicateKeyError:
+            return
+    kit = await _kit(ws)
+    site = await db().sites.find_one({"owner_id": ws}, {"content": 1}) or {}
+    posts = starter_posts(p, kit.get("messages") or {}, site.get("content") or {}, rhythm.today_ist(), count)
+    if before:     # only the ones they don't have, as many as are missing from the first set
+        have = [x async for x in db().sm_posts.find({"owner_id": ws, "source": "starter"}, {"caption": 1, "fields": 1})]
+        said = {x["caption"].strip().lower() for x in have}
+        heads = {(x["fields"].get("headline") or x["fields"].get("title") or x["fields"].get("greeting") or "").lower() for x in have}
+        posts = [x for x in posts if x["caption"].strip().lower() not in said
+                 and (x["fields"].get("headline") or x["fields"].get("title") or x["fields"].get("greeting") or "").lower() not in heads]
+        posts = posts[:max(count - (before.get("starter_n") or STARTER), 0)]
+    docs = await _insert(ws, posts, "starter", actor)
+    await _draw_while_left(owner, docs)
+    await track("social_starter", ws, posts=len(docs))
+
+
+_making: set[asyncio.Task] = set()
+
+
+def prepare_starter(owner: dict, actor: str) -> None:
+    """At the event the posts are ready before the page is opened: made in the background once the brand kit is written, so a
+    room of owners opening Social media together finds them there."""
+    if not plans.code_trial(owner):
+        return
+
+    async def run():
+        try:
+            await starter_for(owner, actor)
+        except Exception:      # opening the page makes them (or draws the images) as before
+            log.exception("starter posts for %s failed in the background", owner["_id"])
+    task = asyncio.create_task(run())
+    _making.add(task)
+    task.add_done_callback(_making.discard)
 
 
 # ───────────────────────── views ─────────────────────────

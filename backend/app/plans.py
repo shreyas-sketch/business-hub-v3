@@ -200,7 +200,7 @@ DEFAULT_FEATURES: dict[str, dict] = {
     "agents_act":      F("office", "AI team", "Staff act on their own", "AI staff can act without waiting; money messages and messages with links always wait"),
     "more_connections": F("office", "Systems", "Tally, email and calendar", "Connections to Tally, email and your calendar"),
     # ───────── v2.3: OwnerDesk (off until the v2.3 setup switches them on) ─────────
-    "engine_audit":    F("free", "Start", "Engine Audit", "Check your business against the 6 engines: what each gap costs you in hours and rupees, and what fixing it unlocks", "/audit", "owner"),
+    "engine_audit":    F("free", "Start", "Engine Audit", "Check your business against the 6 engines: what is in place, which result each gap hurts, and what fixes it", "/audit", "owner"),
     "lead_ideas":      F("lite", "Structure", "Ways to get more leads", "Lead ideas that fit your kind of business, each with a first step and the hub feature that does it", "/lead-ideas", "manager"),
     "crm":             F("lite", "Systems", "CRM", "Every contact and company with their deals, calls, notes and follow-up dates — import and export too", "/contacts"),
     "social_media":    F("lite", "Scale", "Social media", "Posts with images in your colours and a caption, ready to post — a counter shows the images left this month", "/social"),
@@ -641,6 +641,19 @@ def ladder() -> list[dict]:
     return out
 
 
+# Pages that come with another feature (same plan, role and switch) but have a line of their own in the menu, right after it.
+WITH_PAGE = {"revenue_levers": [{"key": "profit_activity", "path": "/profit-activity", "label": "Live profit activity",
+                                 "what": "What your biggest headache costs you a month, and how much of it you can get back"}]}
+
+
+def _with_extra(items: list[dict]) -> list[dict]:
+    """The items in the admin's order, each followed by the pages that come with it."""
+    out = []
+    for it in sorted(items, key=lambda i: i["order"]):
+        out += [it, *({**it, "sub": "", **extra} for extra in WITH_PAGE.get(it["key"], []))]
+    return out
+
+
 def menu_for(owner: dict, role: str) -> list[dict]:
     """The owner's menu: every page this role may see, grouped, in the admin's order. A locked page shows (with the plan
     that unlocks it) only when the admin lets it show as a teaser. Features switched off for everyone never show."""
@@ -657,7 +670,7 @@ def menu_for(owner: dict, role: str) -> list[dict]:
         groups[m["group"]].append({"key": key, "path": m["path"], "label": m["label"], "sub": m.get("sub", ""), "what": m.get("what", ""), "locked": not unlocked,
                                    "tier": m["tier"], "tier_name": PLANS[m["tier"]]["name"], "tier_short": PLANS[m["tier"]]["short"],
                                    "order": m["order"]})
-    return [{"group": g, "items": sorted(items, key=lambda i: i["order"])} for g, items in groups.items() if items]
+    return [{"group": g, "items": _with_extra(items)} for g, items in groups.items() if items]
 
 
 def engine_menu(owner: dict, role: str) -> list[dict]:
@@ -677,7 +690,7 @@ def engine_menu(owner: dict, role: str) -> list[dict]:
             "lock": None if unlocked else "day" if by_day else (signup_set(owner) if starter_locked(owner, key) else "code" if code_closed(owner, key) else "plan"), "opens_day": feature_day(key) if by_day else None,
             "tier": m["tier"], "tier_name": PLANS[m["tier"]]["name"], "tier_short": PLANS[m["tier"]]["short"], "order": m["order"]})
     return [{"group": SECTION_LABEL[s], "section": s, "engine": s in ENGINE_DAY, "day": ENGINE_DAY.get(s),
-             "items": sorted(items, key=lambda i: i["order"])} for s, items in sections.items() if items]
+             "items": _with_extra(items)} for s, items in sections.items() if items]
 
 
 def engines_for(owner: dict) -> list[dict]:

@@ -82,8 +82,8 @@ async def test_a_website_inquiry_gets_one_first_reply_with_the_booking_link(clie
     thread = await db().wa_threads.find_one({"ws": uid, "phone": "919834500001"})
     assert thread and thread["last_dir"] == "out"                 # the chat continues in WhatsApp chats
 
-    # the same number again today: no second first reply (same rule as the instant reply)
-    again = await inquiry(client, site, message="Following up on the kitchen")
+    # the same message again a moment later (Send tapped twice): no second first reply (same rule as the instant reply)
+    again = await inquiry(client, site, message=(await db().leads.find_one({"_id": lead["_id"]}))["message"])
     assert again["lead_response"]["via"] == "skipped-repeat" and len(await to_customer("919834500001")) == 1
     stats = (await c.get("/api/lead-response")).json()["stats"]
     assert stats["inquiries"] == 2 and stats["first_replies"] == 1 and stats["bookings_asked"] == 1

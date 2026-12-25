@@ -6,8 +6,8 @@ Operations and 3 for Brand ("A website that brings you enquiries every week"), t
 audit and the Conversion audit, 3 each. The Day 2 lines come after the Day 1 lines (AUDIT_ENGINE_ORDER), and have keys of
 their own, so the answers owners gave the 9 on Day 1 stay as they are: their finished audits are untouched history, and
 taking the audit again starts from those answers with only the new lines to answer. For each one the owner taps Have it or Missing — nothing to
-type. A gap counts the hours a week a typical small business loses to it (est_hours, the admin can tune it), and the owner
-sees straight away which OwnerDesk feature fixes it. (The API still takes a ₹ a month and an hours figure per gap; audits
+type. A gap shows which result it hurts (RESULTS: stop the leak, bring more in, less firefighting; by its engine) and which
+OwnerDesk feature fixes it. No hours are shown to the owner anywhere: est_hours only orders the gaps (which to fix first). (The API still takes a ₹ a month and an hours figure per gap; audits
 saved before the page stopped asking hold them, and the ₹ figures show only when there are some.)
 
 The arithmetic (kept simple and conservative; the admin can tune it in Admin → Engine Audit):
@@ -33,7 +33,7 @@ from . import plans
 from .db import IST, db, now
 
 NOTE = "Estimated from your own numbers."
-HOURS_NOTE = "Typical hours for a small business."
+ANSWERS_NOTE = "From your own answers."
 CAP_NOTE = "Capped at a conservative level"
 DEFAULT_CAP_PCT = 50
 DEFAULT_RATE = 0.5
@@ -87,6 +87,32 @@ DEFAULT_ITEMS = [
 ]
 # the order of the audit's sections: the Day 1 engines first, then the Day 2 audits below them (not the menu's engine order)
 AUDIT_ENGINE_ORDER = ["lead", "operations", "brand", "sales", "conversion", "data"]
+
+
+# What a gap hurts, by its engine: the four results of the one-day event's scorecard, in its order. key → (label, engines)
+RESULTS = {"leak": ("Stop the leak", ("sales", "conversion")), "more": ("Bring more in", ("lead", "brand")),
+           "fires": ("Less firefighting", ("operations",)), "numbers": ("Know your numbers", ("data",))}
+RESULT_OF = {engine: key for key, (_label, engines) in RESULTS.items() for engine in engines}
+
+
+def result_of(engine: str) -> dict:
+    key = RESULT_OF.get(engine, "leak")
+    return {"key": key, "label": RESULTS[key][0]}
+
+
+def result_rows(answers: list[dict]) -> list[dict]:
+    """Each result with its lines: how many are in place and how many are missing. Works on audits saved before too."""
+    out = []
+    for key, (label, engines) in RESULTS.items():
+        rs = [r for r in answers if r["engine"] in engines]
+        if rs:
+            gaps = sum(1 for r in rs if r["status"] in ("missing", "unsure"))
+            out.append({"key": key, "label": label, "total": len(rs), "gaps": gaps, "in_place": sum(1 for r in rs if r["status"] == "have")})
+    return out
+
+
+def gaps_word(n: int) -> str:
+    return "No gaps" if not n else f"{n} gap{'' if n == 1 else 's'}"
 
 
 def engine_rank(key: str) -> int:
@@ -164,7 +190,7 @@ def fix_for(owner: dict, feature: str) -> dict:
 def item_view(owner: dict, it: dict) -> dict:
     return {"key": it["key"], "engine": it["engine"], "statement": it["statement"], "feature": it["feature"],
             "hint_cost": it["hint_cost"], "hint_hours": it["hint_hours"], "est_hours": it["est_hours"], "rate": it["rate"],
-            "hours_rate": it["hours_rate"],
+            "hours_rate": it["hours_rate"], "result": result_of(it["engine"]),
             "fix": fix_for(owner, it["feature"])}
 
 
@@ -254,11 +280,6 @@ def inr(x: float) -> str:
     return ("-₹" if n < 0 else "₹") + s
 
 
-def hours(x: float) -> str:
-    v = round(float(x or 0), 1)
-    return f"{int(v)}" if v == int(v) else f"{v}"
-
-
 STATUS_WORD = {"have": "In place", "missing": "Missing", "unsure": "Missing", None: "Not answered"}   # "unsure": an older audit
 
 
@@ -288,7 +309,7 @@ def pdf(audit: dict, business: str) -> bytes:
             c.setFillColor(HexColor(C["ivory35"]))
             c.setFont("day1-body", 8)
             c.drawString(M, 22, f"OwnerDesk · Engine Audit · {business}"[:110])
-            c.drawRightString(W - M, 22, f"{NOTE if t['cost_month'] else HOURS_NOTE} Not a promise or a guarantee.")
+            c.drawRightString(W - M, 22, f"{NOTE} Not a promise or a guarantee." if t["cost_month"] else ANSWERS_NOTE)
 
         def wrap(text: str, font: str, size: float, width: float) -> list[str]:
             from reportlab.pdfbase.pdfmetrics import stringWidth
@@ -319,11 +340,10 @@ def pdf(audit: dict, business: str) -> bytes:
         c.setFillColor(HexColor(C["ivory70"]))
         c.drawString(M, y, f"{t['in_place']} of {t['total']} accomplishments in place across the 6 engines.")
         y -= 24
-        # four tiles
-        money = bool(t["cost_month"])     # audits from the page are hours only; earlier ones may hold ₹ figures
+        # one tile for each result; an earlier audit may hold ₹ figures too
+        money = bool(t["cost_month"])
         tiles = ([("Cost of gaps / month", inr(t["cost_month"])), ("Growth unlocked / month", inr(t["growth_month"]))] if money else []) + \
-            [("Hours lost / week", hours(t["hours_week"])), ("Hours you get back / week", hours(t["hours_back_week"])),
-             ("Hours you get back / year", hours(t["hours_back_week"] * 52))][:2 if money else 3]
+            [(r["label"], gaps_word(r["gaps"])) for r in result_rows(audit["answers"])]
         tw = (W - 2 * M - (len(tiles) - 1) * 10) / len(tiles)
         for i, (label, value) in enumerate(tiles):
             x = M + i * (tw + 10)
@@ -333,15 +353,13 @@ def pdf(audit: dict, business: str) -> bytes:
             c.setFont("day1-body", 8)
             c.drawString(x + 10, y - 16, label)
             c.setFillColor(HexColor(C["gold"]))
-            c.setFont("day1-head_bold", 18)
+            c.setFont("day1-head_bold", 18 if len(tiles) < 5 else 14)
             c.drawString(x + 10, y - 44, value)
         y -= 78
         c.setFont("day1-body", 8.5)
         c.setFillColor(HexColor(C["ivory70"]))
         note = (NOTE + (f" Growth is {CAP_NOTE.lower()}: {t['cap_pct']}% of your sales in a month ({inr(t['cap_amount'])})."
-                        if t.get("capped") else "") + " A year: " + inr(t["growth_month"] * 12) + " of growth and " +
-                hours(t["hours_back_week"] * 52) + " hours back.") if money else \
-            f"{HOURS_NOTE} A year: {hours(t['hours_week'] * 52)} hours lost, {hours(t['hours_back_week'] * 52)} back."
+                        if t.get("capped") else "") + " A year: " + inr(t["growth_month"] * 12) + " of growth.") if money else "Each gap below shows the result it hurts and what fixes it."
         for line in wrap(note, "day1-body", 8.5, W - 2 * M):
             c.drawString(M, y, line)
             y -= 12
@@ -371,8 +389,8 @@ def pdf(audit: dict, business: str) -> bytes:
                 y -= 14
                 c.setFillColor(HexColor(C["ivory70"]))
                 c.setFont("day1-body", 9)
-                cost = f"Costs about {inr(r['monthly_cost'])} a month and " if r["monthly_cost"] else "Takes about "
-                c.drawString(M, y, f"{cost}{hours(r['hours_week'])} hours a week · Fixed by {plans.label_of(r['feature'])}"[:120])
+                cost = f"Costs about {inr(r['monthly_cost'])} a month · " if r["monthly_cost"] else ""
+                c.drawString(M, y, f"{cost}Hurts: {result_of(r['engine'])['label']} · Fixed by {plans.label_of(r['feature'])}"[:120])
                 y -= 20
             y -= 6
         # scorecard, engine by engine
@@ -404,7 +422,7 @@ def pdf(audit: dict, business: str) -> bytes:
                     c.setFillColor(HexColor(C["ivory70"]))
                     c.setFont("day1-body", 8.5)
                     cost = f"{inr(r['monthly_cost'])} a month · " if r["monthly_cost"] else ""
-                    c.drawString(M, y, f"{cost}{hours(r['hours_week'])} hours a week · Fixed by {plans.label_of(r['feature'])}"[:130])
+                    c.drawString(M, y, f"{cost}Hurts: {result_of(r['engine'])['label']} · Fixed by {plans.label_of(r['feature'])}"[:130])
                     y -= 12
                 y -= 6
         c.showPage()
@@ -413,7 +431,7 @@ def pdf(audit: dict, business: str) -> bytes:
 
 
 def card_png(audit: dict, business: str) -> bytes:
-    """A 1080×1350 image for WhatsApp Status or a post: growth unlocked, hours back, and the 6 engines."""
+    """A 1080×1350 image for WhatsApp: how many lines are in place, which result the gaps hurt, and the engines."""
     from PIL import Image, ImageDraw
 
     from .day1_render import PilMeasure
@@ -433,29 +451,32 @@ def card_png(audit: dict, business: str) -> bytes:
     d.text((M, 100), "ENGINE AUDIT", font=f("body_semi", 30), fill=C["gold"])
     name, size = fit(business or "My business", "head_bold", 60, W - 2 * M)
     d.text((M, 150), name, font=f("head_bold", size), fill=C["ivory"])
-    if t["cost_month"]:
-        d.text((M, 250), "Growth I can unlock a month", font=f("body", 34), fill=C["ivory70"])
-        value, size = fit(inr(t["growth_month"]), "head_bold", 120, W - 2 * M)
-        d.text((M, 295), value, font=f("head_bold", size), fill=C["gold"])
-        d.text((M, 450), f"+ {hours(t['hours_back_week'])} hours a week back", font=f("head", 46), fill=C["ivory"])
-    else:   # an hours-only audit
-        d.text((M, 250), "Hours I can get back a year", font=f("body", 34), fill=C["ivory70"])
-        value, size = fit(hours(t["hours_back_week"] * 52), "head_bold", 120, W - 2 * M)
-        d.text((M, 295), value, font=f("head_bold", size), fill=C["gold"])
-        d.text((M, 450), f"{hours(t['hours_back_week'])} hours a week back", font=f("head", 46), fill=C["ivory"])
-    y = 560
-    for e in audit["engines"]:
-        d.text((M, y), f"{e['label']}", font=f("body_semi", 34), fill=C["ivory"])
+    d.text((M, 236), "In place across my business", font=f("body", 34), fill=C["ivory70"])
+    d.text((M, 276), f"{t['in_place']} of {t['total']}", font=f("head_bold", 110), fill=C["gold"])
+    results = result_rows(audit["answers"])
+    d.text((M, 430), "What my gaps hurt", font=f("body", 34), fill=C["ivory70"])
+    gap, y = 16, 484
+    w = (W - 2 * M - gap * (len(results) - 1)) / max(len(results), 1)
+    for i, r in enumerate(results):
+        x = M + i * (w + gap)
+        d.rounded_rectangle((x, y, x + w, y + 146), radius=18, fill=C["panel"])
+        label, size = fit(r["label"], "body_semi", 30, int(w) - 40)
+        d.text((x + 20, y + 22), label, font=f("body_semi", size), fill=C["ivory"])
+        d.text((x + 20, y + 70), gaps_word(r["gaps"]), font=f("head_bold", 44), fill=C["gold"] if r["gaps"] else C["ivory70"])
+    engines, y = audit["engines"], 680
+    step = min(98, (H - 175 - y) / max(len(engines), 1))
+    for e in engines:
+        d.text((M, y), f"{e['label']}", font=f("body_semi", 32), fill=C["ivory"])
         label = f"{e['in_place']} of {e['total']} in place"
-        d.text((W - M - f('body', 30).getlength(label), y + 3), label, font=f("body", 30), fill=C["ivory70"])
-        bx, by, bw = M, y + 52, W - 2 * M
+        d.text((W - M - f('body', 28).getlength(label), y + 3), label, font=f("body", 28), fill=C["ivory70"])
+        bx, by, bw = M, y + 48, W - 2 * M
         d.rounded_rectangle((bx, by, bx + bw, by + 14), radius=7, fill=C["panel"])
         if e["total"]:
             filled = int(bw * e["in_place"] / e["total"])
             if filled > 0:
                 d.rounded_rectangle((bx, by, bx + max(filled, 14), by + 14), radius=7, fill=C["gold"])
-        y += 98
-    d.text((M, H - 150), NOTE if t["cost_month"] else HOURS_NOTE, font=f("body", 28), fill=C["ivory70"])
+        y += step
+    d.text((M, H - 150), ANSWERS_NOTE, font=f("body", 28), fill=C["ivory70"])
     d.text((M, H - 108), "Made with OwnerDesk", font=f("body_semi", 28), fill=C["gold"])
     out = io.BytesIO()
     img.save(out, "PNG", optimize=True)

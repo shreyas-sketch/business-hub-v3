@@ -80,13 +80,14 @@ class NewCode(BaseModel):
     ends_at: str = Field(pattern=WHEN)
     max_uses: int = Field(default=300, ge=1, le=5000)
     tokens: int = Field(default=50, ge=1, le=1000)
-    images: int = Field(default=7, ge=1, le=100)
+    images: int = Field(default=30, ge=1, le=100)
 
 
 class CodePatch(BaseModel):
     on: bool | None = None
     ends_at: str | None = Field(default=None, pattern=WHEN)
     max_uses: int | None = Field(default=None, ge=1, le=5000)
+    images: int | None = Field(default=None, ge=1, le=100)
 
 
 def _utc(value: str) -> datetime:
@@ -125,7 +126,8 @@ async def make_code(body: NewCode, who: dict = Depends(require_superadmin)):
 
 @admin.patch("/{code}")
 async def change_code(code: str, body: CodePatch, who: dict = Depends(require_superadmin)):
-    """Switching a code off stops new uses only. A new end time moves everyone who used the code, and their timer, with it."""
+    """Switching a code off stops new uses only. A new end time moves everyone who used the code, and their timer, with it;
+    a new number of images reaches everyone who used it too."""
     patch = body.model_dump(exclude_none=True)
     if "ends_at" in patch:
         patch["ends_at"] = _utc(patch["ends_at"])
@@ -136,5 +138,7 @@ async def change_code(code: str, body: CodePatch, who: dict = Depends(require_su
         raise HTTPException(404, "Code not found")
     if "ends_at" in patch:
         await db().users.update_many({"trial.reason": "code", "trial.code": code}, {"$set": {"trial.until": patch["ends_at"]}})
+    if "images" in patch:
+        await db().users.update_many({"trial.reason": "code", "trial.code": code}, {"$set": {"trial.images": patch["images"]}})
     log.info("access code %s changed by %s: %s", code, who["_id"], sorted(patch))
     return _view(await db().access_codes.find_one({"_id": code}))

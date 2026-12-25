@@ -5,42 +5,26 @@ import { Busy, FormError, Sheet, Stat } from "../ui.jsx";
 import { Loading } from "../v2.jsx";
 import "./audit.css";
 
-/* Engine Audit (v2.3): the Day 1 activity. Have it or Missing for each line (Lead, Operations, Brand), nothing to type: a gap
-   counts the hours a week a typical small business loses to it. Totals add up live, here on the phone (the server does the
-   same sums when the audit is saved). 0 tokens. Audits saved before may hold ₹ figures; those show only when there are some. */
+/* Engine Audit (v2.3): Have it or Missing for each line, nothing to type. A gap shows which result it hurts (stop the leak, bring
+   more in, less firefighting; the server says which) and what fixes it. No hours. Audits saved before may hold ₹ figures; those
+   show only when there are some. 0 tokens. */
 
 const fmt = (n) => "₹" + new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(Math.round(n || 0));
-const hrs = (n) => { const v = Math.round((n || 0) * 10) / 10; return `${v}`; };
+const gapsWord = (n) => (n ? `${n} gap${n === 1 ? "" : "s"}` : "No gaps");
 const CHOICES = [["have", "Have it"], ["missing", "Missing"]];
 // an audit or draft saved when there was a "Not sure" answer: read as Missing
 const statusOf = (s) => (s === "unsure" ? "missing" : s);
 const NOTE = "Estimated from your own numbers.";
-const HOURS_NOTE = "Typical hours for a small business.";
 
-function num(v) { const x = Number(v); return Number.isFinite(x) && x > 0 ? x : 0; }
-
-/** The same sums as engine_audit.compute on the server. */
-export function compute(items, answers, revenueMonth, capPct) {
-  const rows = items.map((it) => {
-    const a = answers[it.key] || {};
-    const gap = a.status === "missing";
-    const cost = gap ? Math.min(num(a.monthly_cost), 1e9) : 0;
-    const hours = gap ? (a.hours_week != null ? Math.min(num(a.hours_week), 1000) : it.est_hours) : 0;
-    return { key: it.key, engine: it.engine, status: a.status || null, cost, hours, growth: cost * it.rate, back: hours * it.hours_rate };
+/** The results in this audit's order, with the gaps found so far (the server's engine_audit.result_rows, live). */
+function resultsSoFar(items, answers) {
+  const order = ["leak", "more", "fires", "numbers"];
+  const out = {};
+  items.forEach((it) => {
+    const r = out[it.result.key] = out[it.result.key] || { ...it.result, gaps: 0 };
+    if (answers[it.key]?.status === "missing") r.gaps += 1;
   });
-  const growthRaw = rows.reduce((s, r) => s + r.growth, 0);
-  const cap = revenueMonth > 0 ? Math.round(revenueMonth * capPct / 100) : null;
-  const capped = cap != null && growthRaw > cap;
-  const factor = capped && growthRaw ? cap / growthRaw : 1;
-  rows.forEach((r) => { r.growth = Math.round(r.growth * factor); });
-  const sums = (rs) => ({
-    inPlace: rs.filter((r) => r.status === "have").length, total: rs.length, answered: rs.filter((r) => r.status).length,
-    cost: rs.reduce((s, r) => s + r.cost, 0), growth: rs.reduce((s, r) => s + r.growth, 0),
-    hours: rs.reduce((s, r) => s + r.hours, 0), back: rs.reduce((s, r) => s + r.back, 0),
-  });
-  const byEngine = {};
-  rows.forEach((r) => { (byEngine[r.engine] = byEngine[r.engine] || []).push(r); });
-  return { rows, total: { ...sums(rows), capped, cap }, engines: Object.fromEntries(Object.entries(byEngine).map(([k, rs]) => [k, sums(rs)])) };
+  return order.filter((k) => out[k]).map((k) => out[k]);
 }
 
 /** Where the fix is: open now, opening on a day of the event, or in the plan. */
@@ -52,20 +36,12 @@ function Fix({ fix, small = true }) {
   return <Link className={`${cls} money`} to="/plans">Unlock {fix.label}</Link>;
 }
 
-function Totals({ t, year, setYear }) {
-  const w = year ? 52 : 1;
+function Totals({ results, inPlace, total }) {
   return (
     <div className="au-totals" aria-live="polite">
       <div className="au-tot-grid">
-        <div><span className="label">Hours lost / {year ? "year" : "week"}</span><b>{hrs(t.hours * w)}</b></div>
-        <div><span className="label">Hours back / {year ? "year" : "week"}</span><b>{hrs(t.back * w)}</b></div>
-      </div>
-      <div className="au-tot-foot">
-        <span className="small muted">{HOURS_NOTE}</span>
-        <div className="au-toggle" role="group" aria-label="Show totals for">
-          <button type="button" aria-pressed={!year} onClick={() => setYear(false)}>Week</button>
-          <button type="button" aria-pressed={year} onClick={() => setYear(true)}>Year</button>
-        </div>
+        <div><span className="label">In place</span><b>{inPlace} of {total}</b></div>
+        {results.map((r) => <div key={r.key}><span className="label">{r.label}</span><b>{gapsWord(r.gaps)}</b></div>)}
       </div>
     </div>
   );
@@ -83,7 +59,7 @@ function Item({ it, n, a, onChange }) {
       </div>
       {gap && (
         <div className="au-gap">
-          <p className="small"><b>About {hrs(it.est_hours)} hours a week</b> <span className="muted">— {it.hint_hours.replace(/^Hours spent /, "spent ")}.</span></p>
+          <p className="small"><span className="muted">Hurts:</span> <b>{it.result.label}</b></p>
           <div className="au-fix"><span className="small muted">Fixed by</span><Fix fix={it.fix} /></div>
         </div>
       )}
@@ -102,12 +78,11 @@ function cleanAnswers(answers) {
 
 function Take({ data, initial, onDone, onCancel }) {
   const [answers, setAnswers] = useState(initial.answers || {});
-  const [year, setYear] = useState(false);
   const [err, setErr] = useState("");
   const items = data.items;
   const label = useMemo(() => Object.fromEntries((data.engines || []).map((e) => [e.key, e.label])), [data.engines]);
-  const live = useMemo(() => compute(items, answers, 0, data.cap_pct), [items, answers, data.cap_pct]);
-  const n = live.total.answered;
+  const results = useMemo(() => resultsSoFar(items, answers), [items, answers]);
+  const n = items.filter((it) => answers[it.key]?.status).length;
 
   // Save the answers so far a moment after the last change (one small write), so a refresh or another phone picks up here.
   const first = useRef(true);
@@ -127,8 +102,8 @@ function Take({ data, initial, onDone, onCancel }) {
     <div className="au-take">
       <div className="panel">
         <span className="label">How it works</span>
-        <p>Tap <b>Have it</b> or <b>Missing</b> for each of the {items.length} lines. A gap adds the hours a week a typical small
-          business loses to it, and the totals add up as you go. It takes about 3 minutes and uses 0 tokens.</p>
+        <p>Tap <b>Have it</b> or <b>Missing</b> for each of the {items.length} lines. Each gap shows which result it hurts
+          and what fixes it. It takes about 3 minutes and uses 0 tokens.</p>
       </div>
 
       <section className="panel au-engine">
@@ -142,7 +117,7 @@ function Take({ data, initial, onDone, onCancel }) {
         ))}
       </section>
 
-      <Totals t={live.total} year={year} setYear={setYear} />
+      <Totals results={results} inPlace={items.filter((it) => answers[it.key]?.status === "have").length} total={items.length} />
       <FormError msg={err} />
       <div className="row">
         <Busy className="btn primary" disabled={n < items.length} run={submit} onError={setErr}>See my result</Busy>
@@ -175,32 +150,29 @@ function Result({ data, audit, onRetake }) {
   const gaps = audit.answers.filter((r) => statusOf(r.status) === "missing");
   const c = audit.change;
   const m = year ? 12 : 1;
-  const w = year ? 52 : 1;
   const per = year ? "year" : "month";
-  const perw = year ? "year" : "week";
-  const money = t.cost_month > 0;   // audits from before the page went hours-only may hold ₹ figures
+  const money = t.cost_month > 0;   // audits from before the page stopped asking may hold ₹ figures
   return (
     <div className="stack au-result">
       <div className="statgrid">
         {money && <Stat label={`Cost of gaps / ${per}`} value={fmt(t.cost_month * m)} money />}
         {money && <Stat label={`Growth unlocked / ${per}`} value={fmt(t.growth_month * m)} money />}
-        <Stat label={`Hours lost / ${perw}`} value={hrs(t.hours_week * w)} />
-        <Stat label={`Hours you get back / ${perw}`} value={hrs(t.hours_back_week * w)} />
+        {audit.results.map((r) => <Stat key={r.key} label={r.label} value={gapsWord(r.gaps)} />)}
       </div>
-      <div className="row between au-note">
+      {!money && <span className="small muted">Which result your gaps hurt. From your own answers.</span>}
+      {money && <div className="row between au-note">
         <span className="small muted">
-          {money ? NOTE : HOURS_NOTE} Not a promise or a guarantee.{t.capped ? ` Growth is capped at a conservative level: ${t.cap_pct}% of a month's sales (${fmt(t.cap_amount)}).` : ""}
+          {NOTE} Not a promise or a guarantee.{t.capped ? ` Growth is capped at a conservative level: ${t.cap_pct}% of a month's sales (${fmt(t.cap_amount)}).` : ""}
         </span>
         <div className="au-toggle" role="group" aria-label="Show totals for">
-          <button type="button" aria-pressed={!year} onClick={() => setYear(false)}>{money ? "Month" : "Week"}</button>
+          <button type="button" aria-pressed={!year} onClick={() => setYear(false)}>Month</button>
           <button type="button" aria-pressed={year} onClick={() => setYear(true)}>Year</button>
         </div>
-      </div>
+      </div>}
       {c && (
         <p className="small">
           Since your last audit ({day(c.since)}): {c.in_place > 0 ? `${c.in_place} more in place` : c.in_place < 0 ? `${-c.in_place} fewer in place` : "the same number in place"}
-          {c.cost_month !== 0 && money ? `, gaps cost ${fmt(Math.abs(c.cost_month))} a month ${c.cost_month < 0 ? "less" : "more"}` : ""}
-          {c.hours_week !== 0 ? `, ${hrs(Math.abs(c.hours_week))} hours a week ${c.hours_week < 0 ? "fewer" : "more"} lost` : ""}.
+          {c.cost_month !== 0 && money ? `, gaps cost ${fmt(Math.abs(c.cost_month))} a month ${c.cost_month < 0 ? "less" : "more"}` : ""}.
         </p>
       )}
 
@@ -211,9 +183,7 @@ function Result({ data, audit, onRetake }) {
             <div key={e.key} className="au-srow">
               <div className="row between"><b>{e.label}</b><span className="small muted">{e.in_place} of {e.total} in place</span></div>
               <div className="meter"><i style={{ width: `${e.total ? (e.in_place / e.total) * 100 : 0}%` }} /></div>
-              {(e.cost_month > 0 || e.hours_week > 0) && (
-                <span className="small muted">Gaps: {e.cost_month > 0 && <><span className="money">{fmt(e.cost_month)}</span> a month · </>}{hrs(e.hours_week)} hours a week</span>
-              )}
+              {e.cost_month > 0 && <span className="small muted">Gaps: <span className="money">{fmt(e.cost_month)}</span> a month</span>}
             </div>
           ))}
         </div>
@@ -231,7 +201,7 @@ function Result({ data, audit, onRetake }) {
                 <div className="stack" style={{ gap: 6 }}>
                   <b>{r.statement}</b>
                   <span className="small muted">
-                    {r.monthly_cost > 0 && <><span className="money">{fmt(r.monthly_cost)}</span> a month · </>}{hrs(r.hours_week)} hours a week
+                    {r.monthly_cost > 0 && <><span className="money">{fmt(r.monthly_cost)}</span> a month · </>}Hurts: {r.result.label}
                   </span>
                   <div><Fix fix={fixes[k]} /></div>
                 </div>
@@ -246,7 +216,7 @@ function Result({ data, audit, onRetake }) {
           <summary>All {gaps.length} gaps and what fixes them</summary>
           {gaps.map((r) => (
             <div key={r.item_key} className="au-gaprow">
-              <span>{r.statement}</span>
+              <span>{r.statement}<span className="small muted"> · Hurts: {r.result.label}</span></span>
               <Fix fix={fixes[r.item_key]} />
             </div>
           ))}
@@ -280,7 +250,7 @@ function Result({ data, audit, onRetake }) {
           {data.history.map((h, i) => (
             <div key={h.id} className="au-hist">
               <span>{i === 0 ? "Latest · " : ""}{day(h.completed_at)}</span>
-              <span className="small muted">{h.in_place} of {h.total} in place · {h.cost_month > 0 && <><span className="money">{fmt(h.cost_month)}</span>/mo · </>}{hrs(h.hours_week)} h/wk</span>
+              <span className="small muted">{h.in_place} of {h.total} in place{h.cost_month > 0 && <> · <span className="money">{fmt(h.cost_month)}</span>/mo</>}</span>
             </div>
           ))}
         </div>
@@ -315,7 +285,7 @@ export default function Audit() {
       : { answers: {} };
   return (
     <Sheet {...head} title={<>Have it, or <em>missing?</em></>}
-      sub="See which parts of your business run without you, the hours each gap costs you a week, and what fixes it.">
+      sub="See what is in place in your business, which result each gap hurts, and what fixes it.">
       <Take data={data} initial={initial} onCancel={data.latest ? () => setTaking(false) : null}
         onDone={async (res) => { await load(); setShown(res); setTaking(false); window.scrollTo(0, 0); }} />
     </Sheet>

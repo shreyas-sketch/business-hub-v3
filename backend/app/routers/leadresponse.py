@@ -5,8 +5,8 @@ own WhatsApp number — with a call or a visit to book. Prices, quotes and negot
 What it does, once the owner switches it on (off by default):
 - A new website, lead-magnet or email inquiry (an email's number only when its sender is verified) gets ONE first reply at once,
   from the owner's own number, through the approved template `tpl_lead_response` ({{1}} first name, {{2}} business, {{3}} the
-  booking line). It replaces the plain instant reply for that inquiry. Same rules as the instant reply: once a day per customer
-  number, at most growth.INSTANT_PER_DAY a day. If it can't go (number not connected, no template…) the reason is logged and the
+  booking line). It replaces the plain instant reply for that inquiry. Same rules as the instant reply: every inquiry is
+  answered, at most growth.PER_NUMBER_PER_DAY a day to one number and growth.INSTANT_PER_DAY in all. If it can't go (number not connected, no template…) the reason is logged and the
   owner told — nothing else is sent, and never from the hub's own number (agents/growth.py lead_response_reply).
 - The booking line: "Pick a time for {what} here: {link}" (the owner's own calendar page), or "Would {slot1} or {slot2} suit you
   for {what}? Just reply with the time." — the next two times inside the owner's hours, India time, never on a Sunday. The hub

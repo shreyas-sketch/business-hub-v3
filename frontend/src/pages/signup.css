@@ -11,3 +11,4 @@
 .signup-form .sf-opt:focus-visible { outline: 2px solid var(--accent, #c9a227); outline-offset: 2px; }
 .signup-form .sf-opt.on { border-color: var(--accent, #c9a227); background: color-mix(in srgb, var(--accent, #c9a227) 14%, transparent); font-weight: 600; }
 .signup-form .textarea { width: 100%; }
+.signup-form .sf-skip { margin-left: auto; }
