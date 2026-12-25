@@ -46,21 +46,26 @@ class CodeIn(BaseModel):
 @router.post("/access-code")
 async def use_code(body: CodeIn, ctx: Ctx = Depends(owner_ctx)):
     await rate_limit(f"access-code:{ctx.ws}", 10, 600, "Too many tries. Please wait 10 minutes and try again.")
-    user = await db().users.find_one({"_id": ctx.ws})
+    return {"until": (await open_with(ctx.ws, body.code)).isoformat()}
+
+
+async def open_with(ws: str, typed: str) -> datetime:
+    """Opens this owner's hub with the code, or says why not. The event link uses it too, when it opens the hub on joining."""
+    user = await db().users.find_one({"_id": ws})
     if plans.is_paid(user):
         raise HTTPException(409, "You're already a member, so you don't need a code.")
     running = plans.code_trial(user)
     if not running and plans.rank(plans.effective_plan(user)) >= plans.rank("lite"):
         raise HTTPException(409, "OwnerDesk is already open on your account, so you don't need a code.")
-    code = tidy(body.code)
+    code = tidy(typed)
     c = await db().access_codes.find_one({"_id": code}) if code else None
     if c and running and running.get("code") == code:
-        return {"until": running["until"].isoformat()}
+        return running["until"]
     if not c or not c["on"] or c["ends_at"] <= now():
         raise HTTPException(400, WRONG)
-    use = f"{code}:{ctx.ws}"
+    use = f"{code}:{ws}"
     try:
-        await db().access_code_uses.insert_one({"_id": use, "code": code, "user_id": ctx.ws, "at": now()})
+        await db().access_code_uses.insert_one({"_id": use, "code": code, "user_id": ws, "at": now()})
     except DuplicateKeyError:
         raise HTTPException(409, "You've already used this code.")
     # the last place goes to one person, however many press at the same moment
@@ -68,10 +73,10 @@ async def use_code(body: CodeIn, ctx: Ctx = Depends(owner_ctx)):
     if not took.modified_count:
         await db().access_code_uses.delete_one({"_id": use})
         raise HTTPException(409, "All the places on this code are taken.")
-    await db().users.update_one({"_id": ctx.ws}, {"$set": {"trial": {
+    await db().users.update_one({"_id": ws}, {"$set": {"trial": {
         "plan": "lite", "until": c["ends_at"], "reason": "code", "code": code, "runs": c["tokens"], "images": c["images"]}}})
-    await track("access_code", ctx.ws, code=code)
-    return {"until": c["ends_at"].isoformat()}
+    await track("access_code", ws, code=code)
+    return c["ends_at"]
 
 
 # ───────────────────────── the admin ─────────────────────────

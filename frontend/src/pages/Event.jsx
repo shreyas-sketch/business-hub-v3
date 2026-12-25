@@ -52,7 +52,7 @@ function AccountStep({ form, onDone }) {
       <section className="panel d1-sheet">
         <span className="kicker">{form.name || "OwnerDesk"} · create your account</span>
         <h1>Start with your <em>account</em>.</h1>
-        <p className="sub">Your name and WhatsApp number. We send a 6-digit code on WhatsApp to check it's you — then a few quick questions, and the hub builds your pack.</p>
+        <p className="sub">Your name and WhatsApp number. We send a 6-digit code on WhatsApp to check it's you — then a few quick questions{form.direct ? ", and your hub opens." : ", and the hub builds your pack."}</p>
         {!sent ? (
           <form className="stack" onSubmit={send}>
             <Field2 label="Your name"><input className="input" autoComplete="name" maxLength={80} required value={f.name}
@@ -83,7 +83,48 @@ function AccountStep({ form, onDone }) {
   );
 }
 
-/** The event link's steps: account → the 15 questions → the pack form. Team logins, coaches and admins skip the questions. */
+/** The event opens the hub on joining: the business in three lines (only when the account has none yet), then the hub is open. */
+function JoinStep({ form, onDone }) {
+  const { me, refresh } = useHub();
+  const ask = !me.progress?.profile;
+  const [f, setF] = useState({ business_name: "", about: "", city: "" });
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(!ask);
+  const going = useRef(false);
+  const join = async (e) => {
+    e?.preventDefault();
+    if (going.current) return;
+    going.current = true; setBusy(true); setErr("");
+    try { await api("/event/join", { method: "POST", body: { event: form.event, ...f } }); await refresh(); onDone(); }
+    catch (e2) { setErr(e2.message); setBusy(false); } finally { going.current = false; }
+  };
+  useEffect(() => { if (!ask) join(); }, []);  // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (k) => (e) => { setErr(""); setF({ ...f, [k]: e.target.value }); };
+  if (!ask) return (
+    <Frame><section className="panel d1-sheet">
+      {busy ? <p className="muted">Opening your hub…</p> : <><FormError msg={err} /><button className="btn primary" type="button" onClick={() => join()}>Try again</button></>}
+    </section></Frame>
+  );
+  return (
+    <Frame>
+      <section className="panel d1-sheet">
+        <span className="kicker">{form.name || "OwnerDesk"} · your business</span>
+        <h1>Add your <em>business</em>.</h1>
+        <p className="sub">Your website and your WhatsApp replies use these. You can change them later.</p>
+        <form className="stack" onSubmit={join}>
+          <Field2 label="Business name" hint="Your customers will see this name."><input className="input" autoComplete="organization" maxLength={80} required value={f.business_name} onChange={set("business_name")} placeholder="Riya Tiffins" /></Field2>
+          <Field2 label="What you sell"><input className="input" maxLength={300} required value={f.about} onChange={set("about")} placeholder="Home-cooked lunch tiffins for offices" /></Field2>
+          <Field2 label="City"><input className="input" autoComplete="address-level2" maxLength={80} value={f.city} onChange={set("city")} placeholder="Pune" /></Field2>
+          <FormError msg={err} />
+          <button className="btn primary ev-go" disabled={busy}>{busy ? "Saving…" : "Continue"}</button>
+        </form>
+      </section>
+    </Frame>
+  );
+}
+
+/** The event link's steps: account → the 15 questions → the pack form. Team logins, coaches and admins skip the questions.
+ *  When the event opens the hub on joining: account → the business → the questions → the hub. */
 function Form() {
   const { me, refresh } = useHub();
   const [params] = useSearchParams();
@@ -92,6 +133,7 @@ function Form() {
   const [answered, setAnswered] = useState(false);
   const [mine, setMine] = useState(undefined);      // the pack already in this account: undefined while we look, null when there is none
   const [again, setAgain] = useState(false);
+  const [joined, setJoined] = useState(false);
   const id = me?.user?.id;
   useEffect(() => { if (id) api("/event/mine").then(setMine).catch(() => setMine(null)); }, [id]);
   useEffect(() => { api(`/event/form?e=${encodeURIComponent(code)}`).then(setForm).catch(() => setForm({ valid: false })); }, [code]);
@@ -99,10 +141,21 @@ function Form() {
   if (!form.valid || !form.open) return <Closed form={form} />;
   if (!me) return <AccountStep form={form} onDone={refresh} />;
   const asks = me.user?.role === "owner" && !me.workspace?.is_team && !me.viewing && !me.signup_form?.done && !me.signup_form?.skipped;
+  const owner = me.user?.role === "owner" && !me.workspace?.is_team && !me.viewing;
+  if (form.direct) {
+    if (owner && !joined) return <JoinStep form={form} onDone={() => setJoined(true)} />;
+    if (asks && !answered) return <div className="ev-signup"><SignupForm onDone={() => setAnswered(true)} doneButton="Open my hub" /></div>;
+    return <ToHub />;
+  }
   if (asks && !answered) return <div className="ev-signup"><SignupForm onDone={() => setAnswered(true)} doneButton="Build my pack" /></div>;
   if (mine === undefined) return <Frame><section className="panel d1-sheet"><p className="muted">Loading…</p></section></Frame>;
   if (mine?.event === form.event && !again) return <WelcomeBack form={form} mine={mine} onAgain={() => setAgain(true)} />;
   return <PackForm form={form} />;
+}
+
+function ToHub() {
+  useEffect(() => { window.location.replace("/"); }, []);
+  return <Frame><section className="panel d1-sheet"><p className="muted">Opening your hub…</p></section></Frame>;
 }
 
 /** The event link opened again after the pack was made (the tab was closed, or they're back from lunch): straight to the hub. */

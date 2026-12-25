@@ -12,6 +12,7 @@ Public, no login:
   POST /api/event/runs/<token>/verify      code + email + name → account created (or logged in), the pack put inside it
 Logged in:
   POST /api/event/runs/<token>/claim       the pack put into the logged-in account (the event link makes the account first)
+  POST /api/event/join                     when the event opens the hub on joining: the business in three lines, and the hub is open
   GET  /api/event/mine                     the latest pack saved into this account
 Admin (Admin → Live event):
   list, settings (open, AI on, caps, Membership-features-until), live numbers for the speaker, packs, try again
@@ -26,7 +27,7 @@ from .. import event as ev, fetch, knowledge, plans
 from ..config import settings
 from ..db import IST, db, now
 from ..security import client_ip, current_user, normalise_phone, optional_user, rate_limit, require_admin, require_superadmin
-from ..services import notify, track
+from ..services import new_id, notify, track
 from .auth import VerifyIn, login_with_code, send_login_code
 
 router = APIRouter()
@@ -47,6 +48,7 @@ async def form(e: str = ""):
     c = await ev.cohort(e)
     cfg = ev.event_of(c)
     return {"valid": bool(c), "open": bool(c) and cfg["open"], "event": c["code"] if c else None, "name": (c or {}).get("name") or "",
+            "direct": bool(cfg.get("join_code")),      # straight to the hub: no pack and no access code to type (the code stays here)
             "program": settings.program_name, "ai": cfg["ai"], "consent": ev.CONSENT_TEXT, "states": knowledge.STATES,
             "entities": [{"value": a, "label": b} for a, b in knowledge.ENTITIES]}
 
@@ -276,6 +278,55 @@ async def run_claim(token: str, user: dict = Depends(current_user)):
     return {"ok": True, "applied": applied, "pending": pending}
 
 
+class JoinIn(BaseModel):
+    event: str = Field(min_length=1, max_length=60)
+    business_name: str = Field(default="", max_length=80)      # only when the account has no business yet
+    about: str = Field(default="", max_length=1000)
+    city: str = Field(default="", max_length=80)
+
+
+@router.post("/api/event/join")
+async def join(body: JoinIn, user: dict = Depends(current_user)):
+    """Straight to the hub (Admin → Live event → "Open the hub on joining"): what the pack and the typed access code used to
+    set up, without either. Anything the account already has is kept; pressing it twice changes nothing."""
+    from ..agents import jobs as agent_jobs
+    from .access_codes import open_with
+    c = await ev.cohort(body.event)
+    cfg = ev.event_of(c)
+    if not c or not cfg["open"] or not cfg.get("join_code"):
+        raise HTTPException(409, "This link is closed right now. Please ask the team.")
+    if user.get("team_of") or user.get("role") != "owner":
+        return {"ok": True, "open": True}
+    ws = user["_id"]
+    await rate_limit(f"event-join:{ws}", 20, 600, "Too many tries. Please wait a few minutes and try again.")
+    b = await db().businesses.find_one({"owner_id": ws}) or {}
+    if not (b.get("name") and b.get("industry")):
+        name, about = re.sub(r"\s+", " ", body.business_name).strip(), body.about.strip()
+        if len(b.get("name") or name) < 2:
+            raise HTTPException(400, "Type your business name.")
+        if len(b.get("industry") or about) < 3:
+            raise HTTPException(400, "Type what you sell, even in one word.")
+        p = ev.profile_from_words(name, about, body.city.strip())
+        patch = {k: p[k] for k in ("name", "city", "industry", "language") if p[k] and not b.get(k)}
+        if not b.get("whatsapp"):
+            patch["whatsapp"] = re.sub(r"\D", "", user.get("phone", ""))[-10:]
+        if about and not ((b.get("inputs") or {}).get("about") or "").strip():
+            patch["inputs.about"] = about[:400]       # the website's first question, already answered
+        await db().businesses.update_one({"owner_id": ws}, {"$set": {**patch, "updated_at": now()},
+                                                             "$setOnInsert": {"_id": new_id(), "owner_id": ws, "created_at": now()}}, upsert=True)
+    if not user.get("cohort"):
+        await db().users.update_one({"_id": ws}, {"$set": {"cohort": c["code"]}})
+    # as with the pack: the room's own inquiries get their follow-ups, unless the owner has already chosen
+    if not await db().agent_settings.find_one({"_id": f"{ws}:followup"}, {"_id": 1}):
+        await agent_jobs.save_settings(ws, "followup", {"on": True, "opted_in": True, "opted_in_by": "event"})
+    try:
+        await open_with(ws, cfg["join_code"])
+        await track("event_joined", ws, cohort=c["code"])
+    except HTTPException:      # already a member, already open, or the code has ended or is full: the hub shows which
+        pass
+    return {"ok": True, "open": not plans.walled(await db().users.find_one({"_id": ws}))}
+
+
 @router.get("/api/event/mine")
 async def mine(user: dict = Depends(current_user)):
     run = await db().event_runs.find_one({"user_id": user["_id"]}, sort=[("saved_at", -1)])
@@ -298,6 +349,7 @@ def _cfg_out(c: dict) -> dict:
             # v2.3: the event day (which engines are open), and each attendee's AI tokens and social images for the event
             # ("tokens", not "runs": the live numbers below already use "runs" for the packs)
             "day": cfg.get("day"), "tokens": cfg.get("runs") or plans.EVENT_RUNS_DEFAULT,
+            "join_code": cfg.get("join_code") or "",
             "images": cfg.get("images") or plans.EVENT_IMAGES_DEFAULT, "ended_at": cfg.get("ended_at"),
             # the 3-Day set: owners who sign up from this cohort's links up to this day get only the 3-Day pages
             "threeday_until": _day(cfg.get("threeday_until"))}
@@ -326,6 +378,8 @@ class EventIn(BaseModel):
     # v2.3: AI tokens and social media images each attendee gets for the event (None keeps what's set)
     tokens: int | None = Field(default=None, ge=1, le=10_000)
     images: int | None = Field(default=None, ge=0, le=1_000)
+    # an access code the event link uses for everyone who joins: no pack and no code to type ("" switches it off, None keeps it)
+    join_code: str | None = Field(default=None, max_length=40)
 
 
 # ── the automatic reply for everyone in the room (shared_reply.py). Before "/{code}", which would take the word as a code ──
@@ -366,13 +420,21 @@ async def save_event(code: str, body: EventIn, user: dict = Depends(require_admi
     cfg = {"open": body.open, "ai": body.ai, "pack_cap": body.pack_cap, "ai_cap": min(body.ai_cap, body.pack_cap), "trial_until": until,
            "updated_at": now(), "updated_by": user["_id"]}
     old = c.get("event") or {}
-    for k in ("day", "runs", "images", "ended_at", "threeday_until", "window"):   # settings saved by their own buttons stay as they are
+    for k in ("day", "runs", "images", "ended_at", "threeday_until", "window", "join_code"):   # settings saved by their own buttons stay as they are
         if k in old:
             cfg[k] = old[k]
     if body.tokens is not None:
         cfg["runs"] = body.tokens      # stored as "runs", like the plans' AI allowance
     if body.images is not None:
         cfg["images"] = body.images
+    if body.join_code is not None:
+        from .access_codes import tidy
+        code_ = tidy(body.join_code)
+        if code_:
+            ac = await db().access_codes.find_one({"_id": code_})
+            if not ac or not ac["on"] or ac["ends_at"] <= now():
+                raise HTTPException(400, "There's no open access code with that name. Make it in Admin → Onboarding first.")
+        cfg["join_code"] = code_
     await db().cohorts.update_one({"_id": c["_id"]}, {"$set": {"event": cfg}})
     await plans.load(force=True)
     await track("event_settings", user["_id"], cohort=c["code"], open=body.open)

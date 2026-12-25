@@ -116,7 +116,7 @@ function WrongAddress({ link }) {
 
 function Settings({ e, reload }) {
   const { toast } = useHub();
-  const [f, setF] = useState({ open: e.open, ai: e.ai, pack_cap: e.pack_cap, ai_cap: e.ai_cap, trial_until: e.trial_until || "", tokens: e.tokens, images: e.images });
+  const [f, setF] = useState({ open: e.open, ai: e.ai, pack_cap: e.pack_cap, ai_cap: e.ai_cap, trial_until: e.trial_until || "", tokens: e.tokens, images: e.images, join_code: e.join_code || "" });
   const [err, setErr] = useState("");
   return (
     <div className="stack">
@@ -132,12 +132,13 @@ function Settings({ e, reload }) {
         </Field>
         <Field label="AI tokens per attendee" hint="For the whole event."><input className="input" type="number" min={1} max={10000} value={f.tokens} onChange={(x) => setF({ ...f, tokens: x.target.value })} /></Field>
         <Field label="Social images per attendee" hint="Paid members get 30 a month."><input className="input" type="number" min={0} max={1000} value={f.images} onChange={(x) => setF({ ...f, images: x.target.value })} /></Field>
+        <Field label="Open the hub on joining, with this access code" hint="Nobody makes a pack or types a code. Empty: they do both."><input className="input mono" maxLength={40} value={f.join_code} onChange={(x) => setF({ ...f, join_code: x.target.value })} /></Field>
       </div>
       <FormError msg={err} />
       <div className="row">
         <Busy className="btn primary" onError={setErr} run={async () => {
           await api(`/admin/event/${e.code}`, { method: "PUT", body: { open: f.open, ai: f.ai, pack_cap: Number(f.pack_cap), ai_cap: Number(f.ai_cap), trial_until: f.trial_until || null,
-            tokens: Number(f.tokens) || null, images: f.images === "" ? null : Number(f.images) } });
+            tokens: Number(f.tokens) || null, images: f.images === "" ? null : Number(f.images), join_code: f.join_code } });
           toast(f.open ? "Saved. The link is open." : "Saved. The link is closed."); reload();
         }}>Save</Busy>
         <span className="small muted">Built so far: {e.counters.packs} packs, {e.counters.ai} with AI.</span>
@@ -373,7 +374,7 @@ export default function AdminEvent() {
                 <div className="row"><Copy text={e.link} label="Copy link" /><button className="btn sm" onClick={() => setQr(e)}>Show the QR</button></div>
               </div>
               <WrongAddress link={e.link} />
-              <Settings key={e.code + String(e.open) + e.pack_cap + e.ai_cap + (e.trial_until || "") + e.tokens + e.images} e={e} reload={reload} />
+              <Settings key={e.code + String(e.open) + e.pack_cap + e.ai_cap + (e.trial_until || "") + e.tokens + e.images + e.join_code} e={e} reload={reload} />
             </div>
           )}
           {e && <ThreeDay key={e.code + (e.threeday_until || "")} e={e} reload={reload} />}
